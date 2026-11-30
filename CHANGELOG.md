@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 (2026-11-30)
+
+- Add several class videos at once (BJJ, Dance, Think): pick as many as you like and they are read one after another, each sent as its own note. Keep the app open until the last one finishes.
+
 ## 1.2.0 (2026-11-28)
 
 - Add a class video: pick the breakdown video from the phone and its sound is sent like a voice note (about as long as the video, keep the app open). Filed with the tag breakdown.

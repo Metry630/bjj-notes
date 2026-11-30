@@ -195,8 +195,9 @@ function recorderControls(ctx, { activity, getMeta, onDone, say }) {
 // "Add a class video": the sound of a breakdown video he took is recorded as the video plays, then
 // goes the same way as a voice note (kept on the phone, uploaded, transcribed by the routine).
 function videoImport(ctx, { activity, getMeta, say, onDone, busy }) {
-  const input = h('input', { type: 'file', accept: 'video/*,audio/*', class: 'vh' });
-  const label = h('label', { class: 'secondary filepick' }, icon('image', { size: 20 }), h('span', null, 'Add a class video'), input);
+  const input = h('input', { type: 'file', accept: 'video/*,audio/*', multiple: true, class: 'vh' });
+  const label = h('label', { class: 'secondary filepick' }, icon('image', { size: 20 }), h('span', null, 'Add class videos'), input);
+  let queue = [];
   let session = null;
   const finish = async (src, ok) => {
     const s = session;
@@ -204,19 +205,19 @@ function videoImport(ctx, { activity, getMeta, say, onDone, busy }) {
     src.stop();
     label.classList.remove('off');
     input.disabled = false;
-    label.querySelector('span').textContent = 'Add a class video';
+    label.querySelector('span').textContent = 'Add class videos';
     try {
       const out = await s.stop({ ...getMeta(), tags: [...getMeta().tags, 'breakdown'], test: false });
-      say(ok ? `Saved ${clock(out.seconds)} of the video on this phone. Sending it now.` : `The video stopped early. Saved the first ${clock(out.seconds)}.`);
+      say((ok ? `Saved ${clock(out.seconds)} of the video on this phone. Sending it now.` : `The video stopped early. Saved the first ${clock(out.seconds)}.`) + (queue.length ? ` ${queue.length} more to go.` : ''));
       onDone?.(out);
     } catch {
       say('No sound could be read from that video. Try another file.');
     }
+    if (queue.length) await next();
   };
-  input.addEventListener('change', async () => {
-    const f = input.files[0];
-    input.value = '';
-    if (!f || busy()) return;
+  const next = async () => {
+    const f = queue.shift();
+    if (!f) return;
     let src;
     try {
       src = audioOfFile(f);
@@ -227,19 +228,27 @@ function videoImport(ctx, { activity, getMeta, say, onDone, busy }) {
       if (session) await session.cancel().catch(() => {});
       session = null;
       say('This phone could not read that video. Record the breakdown with the mic instead.');
+      if (queue.length) await next();
       return;
     }
     input.disabled = true;
     label.classList.add('off');
     const tick = setInterval(() => {
       const d = src.video.duration;
-      label.querySelector('span').textContent = `Reading the video ${clock(Math.round(src.video.currentTime))}${d ? ' / ' + clock(Math.round(d)) : ''}. Keep this open.`;
+      label.querySelector('span').textContent = `Reading the video ${clock(Math.round(src.video.currentTime))}${d ? ' / ' + clock(Math.round(d)) : ''}${queue.length ? `, ${queue.length} waiting` : ''}. Keep this open.`;
     }, 1000);
     say('Reading the sound as the video plays. Keep the app open until it finishes.');
     src.done.then((ok) => {
       clearInterval(tick);
       finish(src, ok);
     });
+  };
+  input.addEventListener('change', async () => {
+    const files = [...input.files];
+    input.value = '';
+    if (!files.length || busy()) return;
+    queue = files;
+    await next();
   });
   return { el: label, active: () => !!session };
 }
