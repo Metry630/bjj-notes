@@ -237,7 +237,7 @@ function videoImport(ctx, { activity, getMeta, say, onDone, busy }) {
       const d = src.video.duration;
       label.querySelector('span').textContent = `Reading the video ${clock(Math.round(src.video.currentTime))}${d ? ' / ' + clock(Math.round(d)) : ''}${queue.length ? `, ${queue.length} waiting` : ''}. Keep this open.`;
     }, 1000);
-    say('Reading the sound as the video plays. Keep the app open until it finishes.');
+    say(queue.length ? `Reading ${queue.length + 1} videos one after the other, each as it plays. There is no Save button for these. It takes as long as the videos. Keep the app open and the screen on.` : 'Reading the sound as the video plays. Keep the app open and the screen on until it finishes.');
     src.done.then((ok) => {
       clearInterval(tick);
       finish(src, ok);
@@ -246,7 +246,11 @@ function videoImport(ctx, { activity, getMeta, say, onDone, busy }) {
   input.addEventListener('change', async () => {
     const files = [...input.files];
     input.value = '';
-    if (!files.length || busy()) return;
+    if (!files.length) return;
+    if (busy() || session) {
+      say('Another recording or video is running. Wait for it to finish, then pick the videos again.');
+      return;
+    }
     queue = files;
     await next();
   });

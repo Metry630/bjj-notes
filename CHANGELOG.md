@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2 (2026-12-01)
+
+- Class videos: when you pick several, the app now says they are read one after another with no Save button, and says so if another recording is still running instead of ignoring the pick.
+
 ## 1.2.1 (2026-11-30)
 
 - Add several class videos at once (BJJ, Dance, Think): pick as many as you like and they are read one after another, each sent as its own note. Keep the app open until the last one finishes.
