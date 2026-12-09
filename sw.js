@@ -12,6 +12,7 @@ const SHELL = [
   'src/capture.js',
   'src/charts.js',
   'src/dates.js',
+  'src/frames.js',
   'src/icons.js',
   'src/idb.js',
   'src/images.js',

@@ -5,10 +5,11 @@ His requests (from `App · Feedback`) always go above your own items.
 
 ## Up next
 
-- [x] **Class videos with frames: IN PROGRESS in a laptop session with him (9 Dec).** He asked for the
-      teacher's words and key frames from his class videos, so the videos can leave his phone. The laptop
-      session files his backlog of class videos, then reworks Add class videos (sound and frames without
-      playing the video through). Don't start work on class videos, `src/capture.js`, `src/recorder.js` or
+- [x] **Class videos with frames: IN PROGRESS in a laptop session with him (10 Dec).** He asked for the
+      teacher's words and key frames from his class videos, so the videos can leave his phone. Done: his
+      backlog is filed (tips tagged breakdown, stills in `App · Frames YYYY-MM`) and 1.3.0 shows them.
+      Still in progress: reworking Add class videos (sound and frames without playing the video
+      through). Don't start work on class videos, `src/capture.js`, `src/recorder.js`, `src/frames.js` or
       the Dance screen until this line is replaced. Chores and everything else go on as normal.
 - [x] **Upload class breakdown videos** (he asked, 28 Nov). Reading chosen: a picker on the capture card takes a video, plays it silently and records its sound as a voice note tagged breakdown (shipped 1.2.0). Routine files each move it names as a tip. Several videos can be picked at once (1.2.1). Possible follow-up: skip the real-time wait.
 

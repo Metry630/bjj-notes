@@ -15,11 +15,15 @@ export function topicsFor(topics, activity) {
   return (topics || []).filter((t) => t && t.topic && t.hidden !== 'yes' && (activity === 'bjj' ? isBjj(t.activity) : t.activity === activity));
 }
 
-// Filed tips for one activity, oldest first (the order he said them).
+// A tip filed from a class video (tag breakdown): his teacher's words, not his.
+export const isVideoTip = (r) => !!r && r.activity === 'dance' && tagList(r.tags).includes('breakdown');
+
+// Filed tips for one activity, oldest first (the order he said them). On a day with both his notes
+// and a class video, his come first and each source keeps its own order.
 export function tipsFor(journal, activity) {
   return (journal || [])
     .filter((r) => live(r) && r.activity === activity && String(r.text ?? '').trim())
-    .sort((a, b) => String(a.session_date).localeCompare(String(b.session_date)) || Number(a.seq || 0) - Number(b.seq || 0));
+    .sort((a, b) => String(a.session_date).localeCompare(String(b.session_date)) || Number(isVideoTip(a)) - Number(isVideoTip(b)) || String(a.source_id ?? '').localeCompare(String(b.source_id ?? '')) || Number(a.seq || 0) - Number(b.seq || 0));
 }
 
 // The 0.12 Dance screen saved typed cues straight into App · Dance (move, cue): they show as tips.
@@ -80,12 +84,14 @@ export const lastSession = (tips, todayIso) => sessionsOf(tips).find((s) => s.da
 export const levelTarget = (key) => `topic:dance:${key}`.slice(0, 100);
 
 // Moves to have ready at a social, per style: up to 3 he has got and 2 he is learning, one cue each.
-// Without levels set yet, the moves he has the most cues for count as got. `rng` picks the order.
+// Without levels set yet, the moves he has the most cues of his own for count as got, and moves
+// only seen in class videos count as learning. `rng` picks the order.
 export function socialPicks(groups, levelOf, rng = Math.random) {
   const moves = groups.filter((g) => g.kind === 'move' && g.key);
   const shuffle = (xs) => xs.map((x) => [rng(), x]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
+  const own = (g) => g.tips.filter((t) => !isVideoTip(t));
   const cue = (g) => {
-    const t = g.tips[g.tips.length - 1];
+    const t = own(g).at(-1) || g.tips[g.tips.length - 1];
     return t ? String(t.text) : String(g.row?.summary || '');
   };
   const out = [];
@@ -93,8 +99,9 @@ export function socialPicks(groups, levelOf, rng = Math.random) {
     const mine = moves.filter((g) => (style ? g.styles.includes(style) : !g.styles.length));
     if (!mine.length) continue;
     const anyLevel = mine.some((g) => levelOf(g.key) !== 'new');
-    const got = anyLevel ? mine.filter((g) => levelOf(g.key) === 'got') : [...mine].sort((a, b) => b.tips.length - a.tips.length);
-    const learning = anyLevel ? mine.filter((g) => levelOf(g.key) === 'learning') : [];
+    const videoOnly = (g) => g.tips.length > 0 && !own(g).length;
+    const got = anyLevel ? mine.filter((g) => levelOf(g.key) === 'got') : mine.filter((g) => !videoOnly(g)).sort((a, b) => own(b).length - own(a).length);
+    const learning = anyLevel ? mine.filter((g) => levelOf(g.key) === 'learning') : mine.filter(videoOnly).sort((a, b) => b.last.localeCompare(a.last));
     out.push({
       style,
       label,

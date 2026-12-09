@@ -14,6 +14,7 @@ import { profileMap } from './training.js';
 import { parseWeek } from './week.js';
 import { latestMarks, markRow } from './marks.js';
 import { topicsFor, topicKey } from './journal.js';
+import { frameStore } from './frames.js';
 import { isBjj, sameJson, quietNow } from './util.js';
 import { questionsFor } from './views/shared.js';
 import { today } from './views/today.js';
@@ -21,10 +22,10 @@ import { settings } from './views/settings.js';
 import { bjj, bjjSearch, bjjAsk, bjjBefore, bjjStats } from './views/bjj.js';
 import { run, runProgress } from './views/run.js';
 import { lift, liftProgress } from './views/lift.js';
-import { dance, danceMove, danceSocial, danceSearch } from './views/dance.js';
+import { dance, danceMove, danceClass, danceSocial, danceSearch } from './views/dance.js';
 import { think, thinkConcept, thinkAsk, thinkSearch } from './views/think.js';
 
-export const VERSION = '1.2.3';
+export const VERSION = '1.3.0';
 
 const TABS = {
   inbox: 'App · Inbox',
@@ -82,6 +83,7 @@ const state = {
   opts: {},
   askPrefill: '',
   topic: '',
+  frames: [], // stills from class videos, kept in IndexedDB (see frames.js)
 };
 
 // ---- the outbox: every save is on the phone (IndexedDB) before it is sent ----
@@ -251,6 +253,7 @@ const VIEWS = {
   'lift/progress': liftProgress,
   dance,
   'dance/move': danceMove,
+  'dance/class': danceClass,
   'dance/social': danceSocial,
   'dance/search': danceSearch,
   think,
@@ -417,11 +420,36 @@ async function refresh() {
     voice.tidy(state.inbox);
     setStatus(`Synced ${shortTime(state.syncedAt)}`);
     if (changed) requestUpdate();
+    syncFrames();
   } catch (e) {
     setStatus(`${errorText(e)} Showing the copy on this phone${state.syncedAt ? ` (${shortTime(state.syncedAt)})` : ''}.`);
   } finally {
     syncing = false;
     drawNav();
+  }
+}
+
+// Stills from class videos: big, so they live in IndexedDB and are fetched by month, only when a
+// class video was filed after the copy on this phone. Never holds up a sync.
+const frames = frameStore({ idb, api });
+const framesReady = frames.load().then((all) => {
+  state.frames = all;
+  if (all.length) requestUpdate();
+});
+let framesBusy = false;
+async function syncFrames() {
+  if (framesBusy) return;
+  framesBusy = true;
+  try {
+    await framesReady;
+    if (await frames.sync(state.journal)) {
+      state.frames = frames.all();
+      requestUpdate();
+    }
+  } catch {
+    // the next sync tries again
+  } finally {
+    framesBusy = false;
   }
 }
 

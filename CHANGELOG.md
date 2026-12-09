@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 (2026-12-10)
+
+- Class videos in Dance: each move shows your teacher's words from class videos apart from your own cues, with a row of stills from the video. Tap a still to see it large with Claude's caption.
+- A page for every class: open it from Last class or the new Classes list to see that day's stills and every tip, grouped by move.
+- Before the social counts a move you have only seen in a class video as one you're learning, until you set its level.
+
 ## 1.2.3 (2026-12-09)
 
 - New name and icon: Training Notes, since the app covers the whole week now. iPhone keeps a home-screen icon as it was added, so the new name and icon show once the app is added to the home screen again. The web address stays the same.

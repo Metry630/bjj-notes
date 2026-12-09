@@ -119,6 +119,47 @@ const DB = empty ? {} : {
   'App · Log': [{ id: 'run1', started_at: stamp(0, 18), finished_at: stamp(0, 18), mode: 'normal', summary: 'Filed 2 notes, coached 1 run.', shipped: '' }],
   'App · Decisions': [],
 };
+// A class video: the teacher's words (tag breakdown) and stills drawn here, so the repo holds no photos.
+const still = (label, hue) => {
+  const c = document.createElement('canvas');
+  c.width = 180;
+  c.height = 320;
+  const g = c.getContext('2d');
+  g.fillStyle = `hsl(${hue} 38% 56%)`;
+  g.fillRect(0, 0, 180, 320);
+  g.strokeStyle = 'rgba(255,255,255,0.92)';
+  g.lineWidth = 6;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(90, 80, 18, 0, Math.PI * 2);
+  for (const [a, b, x, y] of [[90, 98, 90, 190], [90, 120, 55, 160], [90, 120, 132, 98], [90, 190, 64, 262], [90, 190, 120, 258]]) {
+    g.moveTo(a, b);
+    g.lineTo(x, y);
+  }
+  g.stroke();
+  g.fillStyle = '#fff';
+  g.font = '600 18px system-ui, sans-serif';
+  g.fillText(label, 14, 302);
+  return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+};
+if (!empty) {
+  const v = day(-1);
+  const tip = (n, topic, style, text) => ({ id: `video-A-${n}`, activity: 'dance', session_date: v, topic, text, tags: `${style},class,breakdown`, source_id: 'video-A', seq: n, created_at: stamp(-1, 23) });
+  DB['App · Journal'].push(
+    tip(1, 'Cross body lead', 'salsa', 'Keep the steps small on 1, 2, 3.'),
+    tip(2, 'Cross body lead', 'salsa', 'Followers keep the basic going the whole time.'),
+    tip(3, 'Copa', 'salsa', 'Hold the connection all the way through.'),
+  );
+  const frame = (t, topic, caption, hue) => ({ id: `A-${t}`, source_id: 'video-A', session_date: v, topic, t: String(t), caption, mime: 'image/jpeg', data: still(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, hue) });
+  DB[`App · Frames ${v.slice(0, 7)}`] = [
+    frame(12, 'Cross body lead', 'Count 1', 210),
+    frame(18, 'Cross body lead', 'Count 3', 200),
+    frame(25, 'Cross body lead', 'Count 6', 190),
+    frame(70, 'Copa', 'Halfway through', 25),
+    frame(90, '', 'Demo', 280),
+  ];
+}
+
 const NOTES = empty ? [] : Array.from({ length: 24 }, (_, i) => {
   const d = addDays(day(0), -(i * 3 + 2));
   return { row: 200 - i, cells: [sheetDate(d), 'Gym A', i % 4 ? '1' : '1.5', i % 3 ? 'Get the underhook before the knee cut' : 'Next time try the knee shield earlier', 'Spider guard: feet on the biceps', 'Waiter sweep, lift the leg not the hips'] };
