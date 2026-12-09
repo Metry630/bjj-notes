@@ -67,7 +67,7 @@ export function settings(root, ctx) {
     ];
     const local = voice.list();
     fill(data, sec('Your data'), h('div', { class: 'card' },
-      h('p', null, 'Everything lives in your Google Sheet “BJJ Lesson Tracker”.'),
+      h('p', null, 'Everything lives in your Google Sheet.'),
       h('ul', { class: 'counts' }, counts.map(([a, b]) => h('li', null, a, h('span', { class: 'meta' }, ` · ${b}`)))),
       h('p', { class: 'meta' }, 'Nothing is ever deleted. Removing hides an item and can be undone below; Claude can fill an empty field but never change your words; every change to a filled cell is copied to App · History first. Voice notes stay on this phone until they are transcribed.'),
       h('p', { class: 'meta' }, `On this phone: ${plural(local.length, 'recording')}${local.filter((r) => !r.committed).length ? `, ${local.filter((r) => !r.committed).length} still to send` : ''} · ${plural(s.queue.length, 'item')} waiting for signal${voice.isDurable() ? '' : ' · this browser cannot keep them after it closes'}.`),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 (2026-12-09)
+
+- New name and icon: Training Notes, since the app covers the whole week now. iPhone keeps a home-screen icon as it was added, so the new name and icon show once the app is added to the home screen again. The web address stays the same.
+
 ## 1.2.2 (2026-12-01)
 
 - Class videos: when you pick several, the app now says they are read one after another with no Save button, and says so if another recording is still running instead of ignoring the pick.

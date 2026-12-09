@@ -2,7 +2,7 @@
   "name": "bjj-notes",
   "private": true,
   "type": "module",
-  "description": "Dictate BJJ notes on the phone, keep them in a Google Sheet, search and ask them later.",
+  "description": "Training Notes: a phone app for a whole training week, notes kept in a Google Sheet and filed by a Claude routine.",
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

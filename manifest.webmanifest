@@ -1,6 +1,6 @@
 {
-  "name": "BJJ Notes",
-  "short_name": "BJJ Notes",
+  "name": "Training Notes",
+  "short_name": "Training",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

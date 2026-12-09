@@ -1,4 +1,4 @@
-# bjj-notes
+# Training Notes (bjj-notes)
 
 A phone app for a whole training week: dictate BJJ, dance and philosophy notes, log lifts set by set,
 send runs to a running coach, and see what is on today. Notes live in a Google Sheet; a Claude routine

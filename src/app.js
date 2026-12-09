@@ -24,7 +24,7 @@ import { lift, liftProgress } from './views/lift.js';
 import { dance, danceMove, danceSocial, danceSearch } from './views/dance.js';
 import { think, thinkConcept, thinkAsk, thinkSearch } from './views/think.js';
 
-export const VERSION = '1.2.2';
+export const VERSION = '1.2.3';
 
 const TABS = {
   inbox: 'App · Inbox',
@@ -318,7 +318,7 @@ function render() {
     main.append(
       h('header', { class: 'head' }, h('div', null, h('h1', null, 'Your notes'))),
       h('p', null, 'This phone is not linked to your sheet yet.'),
-      h('p', null, 'In your sheet "BJJ Lesson Tracker", open the App · Setup tab, copy the phone link in B4 and paste it here.'),
+      h('p', null, 'In your Google Sheet, open the App · Setup tab, copy the phone link in B4 and paste it here.'),
       h('form', {
         onsubmit: (ev) => {
           ev.preventDefault();
