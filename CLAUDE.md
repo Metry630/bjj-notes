@@ -77,6 +77,20 @@ for something you could decide, and never answer a request with a question.
      terms and spellings that appear most in his notes (positions, techniques, his slang like kalo,
      gw, lu). The model (large-v3-turbo) downloads from huggingface.co on first use.
    - A recording whose `text` is exactly `[test voice note]` was saved with the app's Test switch: transcribe it, put the transcript in `agent_note`, mark it `test`, never file it (leave `text` as is).
+   - **Class videos** (tag `breakdown`; from 1.4.0 they carry `images` too) are the sound of a class
+     video: his teacher talking over music. When the slices' mime is `audio/aac`, name the file
+     `/tmp/<id>.aac`, and transcribe with `--language en --timed` (lines with times, and Whisper
+     stops looping on the music) plus the dance terms. `update` its `text` with the transcript as
+     usual. If `images` > 0, `node tools/sheet.mjs video <id> /tmp/v-<id>` writes contact sheets
+     (numbered tiles with times) and the stills. Read every sheet and pick 2-4 stills for each move
+     or technique the teacher shows, matched to the timed transcript: clear positions, not blurred
+     moments or people walking past the camera. Then `node tools/sheet.mjs frames-add <id>
+     /tmp/v-<id> picks.json` with `[{i, topic, caption}]`: `topic` is the Journal topic you file that
+     move under (empty for a general demo), `caption` a few plain words of yours saying what the
+     still shows and nothing you can't see in it. Add the stills before filing the tips. File the
+     teacher's instructions in step 6b: his teacher's words, cleaned the same way, with counting,
+     music and chatter left out, and the item's tags (they include `breakdown`). Then
+     `images-done <id>`, and `audio-done <id>` in the same run, since class-video sound is big.
    - `update` the item's `text` with the raw transcript (that's the record of what he said). Then
      file it like any other note. Keep the audio 14 days so a bad transcript can be redone: each
      run, `node tools/sheet.mjs audio-done <id>` only for items processed more than 14 days ago,

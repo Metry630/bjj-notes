@@ -10,6 +10,10 @@
 // 5. A recording the app was closed in the middle of is found at the next start and finished.
 //
 // Uploads resume where they stopped (each slice has a fixed id; the sheet ignores a repeat).
+//
+// A class video comes in the same way (importClip): its sound, read out of the file, plus up to 6
+// images (contact sheets and a bundle of stills), all kept on the phone first, so the video itself
+// can be deleted as soon as it is read. The images go up after the sound, before the Inbox item.
 import { idb, available as durableStorage } from './idb.js';
 import { startRecording, TEST_MARK } from './recorder.js';
 import { uid } from './util.js';
@@ -21,6 +25,8 @@ export const UNKNOWN_TOTAL = 500; // slices sent before Stop: the routine takes 
 export const KEEP_DAYS = 7;
 const AUDIO_TAB = 'App · Audio';
 const INBOX_TAB = 'App · Inbox';
+const IMAGES_TAB = 'App · Images';
+const CHUNK = 256 * 1024; // how an imported file is stored on the phone
 
 // ---- pure parts (tested) ----
 
@@ -75,7 +81,37 @@ export function inboxRow(r) {
     method: 'recording',
     activity: m.activity && m.activity !== 'bjj' ? m.activity : '',
     tags: (m.tags || []).join(','),
+    ...(r.parts?.length ? { images: r.parts.length } : {}),
   };
+}
+
+// App · Images rows for slices [from, to) of image `part` of a recording.
+export function imageRows(rid, part, bytes, { from, to }) {
+  const total = sliceCount(bytes.length);
+  const rows = [];
+  for (let i = from; i < to; i++) {
+    rows.push({ id: `${rid}.${part.part}-${i + 1}`, inbox_id: rid, part: part.part, seq: i + 1, total, mime: part.mime, data: toBase64(bytes.subarray(i * SLICE_BYTES, (i + 1) * SLICE_BYTES)) });
+  }
+  return rows;
+}
+
+// The next image slices to send once the sound is up: { part, from, to } or null.
+export function nextPart(parts, batch = BATCH) {
+  const p = (parts || []).find((x) => x.sent < sliceCount(x.bytes));
+  return p ? { part: p, from: p.sent, to: Math.min(sliceCount(p.bytes), p.sent + batch) } : null;
+}
+
+// Splits bytes into the rows the phone stores ({ rid, seq, data }).
+export function chunkRows(rid, bytes, size = CHUNK) {
+  const rows = [];
+  for (let o = 0, seq = 0; o < bytes.length; o += size, seq++) rows.push({ rid, seq, data: bytes.slice(o, o + size).buffer });
+  return rows;
+}
+
+// Slices sent and to send, sound and images together, for the progress bar.
+export function progress(r) {
+  const parts = r.parts || [];
+  return { sent: r.sent + parts.reduce((n, p) => n + p.sent, 0), total: sliceCount(r.bytes) + parts.reduce((n, p) => n + sliceCount(p.bytes), 0) };
 }
 
 // Where a recording stands, for the screen.
@@ -176,12 +212,64 @@ export async function blobOf(r) {
   return new Blob([await bytesOf(r)], { type: String(r.mime || 'audio/mp4').split(';')[0] });
 }
 
+const partKey = (rid, part) => `${rid}:p${part.part}`;
+
 export async function discard(id) {
-  recordings = recordings.filter((r) => r.id !== id);
+  const r = recordings.find((x) => x.id === id);
+  recordings = recordings.filter((x) => x.id !== id);
   memory.delete(id);
   await idb.del('recordings', id).catch(() => {});
   await idb.dropChunks(id).catch(() => {});
+  for (const p of r?.parts || []) {
+    memory.delete(partKey(id, p));
+    await idb.dropChunks(partKey(id, p)).catch(() => {});
+  }
   changed();
+}
+
+// A class video read on the phone: its sound ({ bytes, mime, seconds }) and images ([{ bytes, mime }],
+// at most 6). Everything is written to the phone's database before this resolves; `durable` false
+// means it only lives in memory, so the video must be kept until it is sent.
+export async function importClip(meta, { audio, images = [] }) {
+  const now = new Date().toISOString();
+  const r = { id: uid(), created_at: now, state: 'stopped', stopped_at: now, meta: { ...meta }, mime: audio.mime, bytes: audio.bytes.length, chunks: 0, sent: 0, seconds: Math.round(audio.seconds || 0), committed: false, imported: true };
+  r.parts = images.slice(0, 6).map((im, i) => ({ part: i + 1, mime: im.mime || 'image/jpeg', bytes: im.bytes.length, sent: 0 }));
+  let durable = durableStorage();
+  const keep = async (rid, bytes) => {
+    const rows = chunkRows(rid, bytes);
+    memory.set(rid, rows);
+    for (const row of rows) {
+      try {
+        await idb.put('chunks', row);
+      } catch {
+        durable = false;
+      }
+    }
+    return rows.length;
+  };
+  r.chunks = await keep(r.id, audio.bytes);
+  for (let i = 0; i < r.parts.length; i++) await keep(partKey(r.id, r.parts[i]), images[i].bytes);
+  recordings.push(r);
+  try {
+    await idb.put('recordings', r);
+  } catch {
+    durable = false;
+  }
+  changed();
+  kick();
+  return { id: r.id, durable };
+}
+
+async function partBytes(r, part) {
+  const key = partKey(r.id, part);
+  if (!memory.has(key)) {
+    try {
+      memory.set(key, await idb.chunks(key));
+    } catch {
+      memory.set(key, []);
+    }
+  }
+  return joinChunks(memory.get(key));
 }
 
 // Start recording. meta: { activity, session_date, location, hours, tags, test }.
@@ -295,11 +383,14 @@ async function pump() {
   for (let guard = 0; guard < 500; guard++) {
     const r = [...recordings].filter((x) => !x.committed && !x.blocked).sort((a, b) => a.created_at.localeCompare(b.created_at)).find((x) => {
       if (nextBatch({ bytes: x.bytes, sent: x.sent, stopped: x.state !== 'recording' })) return true;
-      x.hold = x.state !== 'recording' && x.sent >= sliceCount(x.bytes) && !canCommit(x) ? 'old_script' : '';
-      return x.state !== 'recording' && x.sent >= sliceCount(x.bytes) && !x.hold;
+      const soundUp = x.state !== 'recording' && x.sent >= sliceCount(x.bytes);
+      if (soundUp && nextPart(x.parts)) return true;
+      x.hold = soundUp && !canCommit(x) ? 'old_script' : '';
+      return soundUp && !x.hold;
     });
     if (!r) return;
     const batch = nextBatch({ bytes: r.bytes, sent: r.sent, stopped: r.state !== 'recording' });
+    const image = batch ? null : nextPart(r.parts);
     r.uploading = true;
     changed();
     try {
@@ -307,6 +398,9 @@ async function pump() {
         const rows = audioRows(r.id, r.mime, await bytesOf(r), batch);
         await api.call('add', { tab: AUDIO_TAB, rows });
         r.sent = batch.to;
+      } else if (image) {
+        await api.call('add', { tab: IMAGES_TAB, rows: imageRows(r.id, image.part, await partBytes(r, image.part), image) });
+        image.part.sent = image.to;
       } else {
         await api.call('add', { tab: INBOX_TAB, rows: [inboxRow(r)] });
         r.committed = true;

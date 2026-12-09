@@ -25,7 +25,7 @@ import { lift, liftProgress } from './views/lift.js';
 import { dance, danceMove, danceClass, danceSocial, danceSearch } from './views/dance.js';
 import { think, thinkConcept, thinkAsk, thinkSearch } from './views/think.js';
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 const TABS = {
   inbox: 'App · Inbox',

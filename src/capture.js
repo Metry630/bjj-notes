@@ -6,7 +6,10 @@ import { icon } from './icons.js';
 import { shrink, imageBatches, MAX_IMAGES } from './images.js';
 import { store } from './store.js';
 import * as voice from './voice.js';
-import { TEST_MARK, audioOfFile } from './recorder.js';
+import { TEST_MARK } from './recorder.js';
+import { extractAac, fileReader } from './mp4.js';
+import { captureStills } from './videoframes.js';
+import { packFrames } from './bundle.js';
 import { todayISO, draftDate, isoToSheetDate } from './dates.js';
 import { dayLabel } from './training.js';
 import { uid, clock, plural, oldest, newest, activityOf, tagList } from './util.js';
@@ -192,69 +195,68 @@ function recorderControls(ctx, { activity, getMeta, onDone, say }) {
   return { el: h('div', { class: 'recorder' }, btn, live, time, row, testRow, cues), start, recording: () => !!session };
 }
 
-// "Add a class video": the sound of a breakdown video he took is recorded as the video plays, then
-// goes the same way as a voice note (kept on the phone, uploaded, transcribed by the routine).
+// "Add class videos": each video is read in seconds without playing it: the sound straight out of the
+// file (mp4.js) and stills from it (videoframes.js). Once both are on the phone the video can be
+// deleted; they go up like a voice note, and the routine files the teacher's words and picks stills.
+const WHY = { no_aac: 'it has no sound the app can read', no_moov: 'it is not a video file the app can read', bad_file: 'the file looks damaged', no_picture: 'no picture could be read', loadedmetadata_timeout: 'it would not open', seeked_timeout: 'it would not open' };
+
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export function importSummary(kept, failed) {
+  const out = [];
+  if (kept.length) {
+    const stills = kept.reduce((n, k) => n + k.stills, 0);
+    const videos = plural(kept.length, 'video');
+    out.push(kept.every((k) => k.durable)
+      ? `Saved on this phone: the sound and ${stills} stills from ${videos}, filed under ${[...new Set(kept.map((k) => dayLabel(k.day)))].join(' and ')}. You can delete ${kept.length === 1 ? 'it' : 'them'} from Photos now. ${kept.length === 1 ? 'It sends' : 'They send'} in the background.`
+      : `Read ${videos}, but this browser can't keep them once it closes. Keep the ${kept.length === 1 ? 'video' : 'videos'} until ${kept.length === 1 ? 'it says' : 'they say'} Sent.`);
+    for (const k of kept.filter((x) => x.cut)) out.push(`${k.name} is long: only its first ${clock(Math.round(k.kept))} of sound fit, so keep that video.`);
+  }
+  for (const f of failed) out.push(`Couldn't read ${f.name} (${WHY[f.why] || f.why}). Keep it, and AirDrop it to the Mac instead.`);
+  return out.join(' ');
+}
+
 function videoImport(ctx, { activity, getMeta, say, onDone, busy }) {
-  const input = h('input', { type: 'file', accept: 'video/*,audio/*', multiple: true, class: 'vh' });
-  const label = h('label', { class: 'secondary filepick' }, icon('image', { size: 20 }), h('span', null, 'Add class videos'), input);
-  let queue = [];
-  let session = null;
-  const finish = async (src, ok) => {
-    const s = session;
-    session = null;
-    src.stop();
-    label.classList.remove('off');
-    input.disabled = false;
-    label.querySelector('span').textContent = 'Add class videos';
-    try {
-      const out = await s.stop({ ...getMeta(), tags: [...getMeta().tags, 'breakdown'], test: false });
-      say((ok ? `Saved ${clock(out.seconds)} of the video on this phone. Sending it now.` : `The video stopped early. Saved the first ${clock(out.seconds)}.`) + (queue.length ? ` ${queue.length} more to go.` : ''));
-      onDone?.(out);
-    } catch {
-      say('No sound could be read from that video. Try another file.');
-    }
-    if (queue.length) await next();
-  };
-  const next = async () => {
-    const f = queue.shift();
-    if (!f) return;
-    let src;
-    try {
-      src = audioOfFile(f);
-      session = await voice.record({ activity, ...getMeta(), tags: [...getMeta().tags, 'breakdown'] }, { stream: src.stream });
-      await src.start();
-    } catch {
-      src?.stop();
-      if (session) await session.cancel().catch(() => {});
-      session = null;
-      say('This phone could not read that video. Record the breakdown with the mic instead.');
-      if (queue.length) await next();
-      return;
-    }
-    input.disabled = true;
-    label.classList.add('off');
-    const tick = setInterval(() => {
-      const d = src.video.duration;
-      label.querySelector('span').textContent = `Reading the video ${clock(Math.round(src.video.currentTime))}${d ? ' / ' + clock(Math.round(d)) : ''}${queue.length ? `, ${queue.length} waiting` : ''}. Keep this open.`;
-    }, 1000);
-    say(queue.length ? `Reading ${queue.length + 1} videos one after the other, each as it plays. There is no Save button for these. It takes as long as the videos. Keep the app open and the screen on.` : 'Reading the sound as the video plays. Keep the app open and the screen on until it finishes.');
-    src.done.then((ok) => {
-      clearInterval(tick);
-      finish(src, ok);
-    });
-  };
+  const input = h('input', { type: 'file', accept: 'video/*', multiple: true, class: 'vh' });
+  const text = h('span', null, 'Add class videos');
+  const label = h('label', { class: 'secondary filepick' }, icon('image', { size: 20 }), text, input);
+  let running = false;
   input.addEventListener('change', async () => {
     const files = [...input.files];
     input.value = '';
     if (!files.length) return;
-    if (busy() || session) {
-      say('Another recording or video is running. Wait for it to finish, then pick the videos again.');
-      return;
+    if (busy() || running) return say('Another recording or video is running. Wait for it to finish, then pick the videos again.');
+    running = true;
+    input.disabled = true;
+    label.classList.add('off');
+    const kept = [];
+    const failed = [];
+    for (let k = 0; k < files.length; k++) {
+      const f = files[k];
+      const which = files.length > 1 ? ` ${k + 1} of ${files.length}` : '';
+      try {
+        text.textContent = `Reading video${which}: sound…`;
+        const audio = await extractAac(fileReader(f), f.size);
+        const shots = await captureStills(f, { onProgress: (i, n) => (text.textContent = `Reading video${which}: still ${i} of ${n}…`) });
+        const m = getMeta();
+        // Filed under the day it was filmed, which may not be the day it is added.
+        const day = audio.filmed ? localDay(audio.filmed) : m.session_date;
+        const meta = { activity, ...m, session_date: day, tags: [...m.tags.filter((t) => t !== 'breakdown'), 'breakdown'], test: false };
+        const images = [...shots.sheets.map((bytes) => ({ bytes, mime: 'image/jpeg' })), { bytes: packFrames(shots.stills), mime: 'image/jpeg' }];
+        const out = await voice.importClip(meta, { audio: { bytes: audio.bytes, mime: 'audio/aac', seconds: audio.seconds }, images });
+        kept.push({ name: f.name, durable: out.durable, cut: audio.kept < audio.seconds - 1, kept: audio.kept, stills: shots.stills.length, day });
+        onDone?.(out);
+      } catch (e) {
+        failed.push({ name: f.name || 'a video', why: String(e?.message || e) });
+      }
     }
-    queue = files;
-    await next();
+    running = false;
+    input.disabled = false;
+    label.classList.remove('off');
+    text.textContent = 'Add class videos';
+    say(importSummary(kept, failed));
   });
-  return { el: label, active: () => !!session };
+  return { el: label, active: () => running };
 }
 
 // What happens after a save: start a run so it is filed now (outside quiet hours).
@@ -410,22 +412,22 @@ export function recordSheet(ctx, activity, slot = {}) {
 
 function localCard(ctx, r) {
   const st = voice.stage(r);
-  const total = voice.sliceCount(r.bytes);
+  const { sent, total } = voice.progress(r);
   const what = {
     recording: 'Recording…',
-    uploading: `Sending ${Math.min(r.sent, total)} of ${total}`,
+    uploading: `Sending ${Math.min(sent, total)} of ${total}`,
     waiting: r.error ? 'Waiting for signal. Kept safe on this phone.' : 'Waiting to send. Kept safe on this phone.',
     held: 'Waiting for the sheet script update (Today has the steps). Kept safe on this phone.',
     blocked: `Could not send: ${ctx.errorText(new Error(r.blocked))} Kept safe on this phone.`,
-    saved: 'Sent. Transcribed at the next run.',
+    saved: r.imported ? 'Sent. Filed with its stills at the next run.' : 'Sent. Transcribed at the next run.',
   }[st];
   const player = h('div');
   return h(
     'div',
     { class: 'card localrec' },
-    h('div', { class: 'dayhead' }, h('strong', null, dayLabel(r.meta?.session_date) || 'Today'), h('span', { class: 'meta' }, ` · voice · ${clock(Math.round(r.seconds || 0))}`), r.recovered ? h('span', { class: 'chip' }, 'Recovered') : null),
+    h('div', { class: 'dayhead' }, h('strong', null, dayLabel(r.meta?.session_date) || 'Today'), h('span', { class: 'meta' }, ` · ${r.imported ? 'class video' : 'voice'} · ${clock(Math.round(r.seconds || 0))}`), r.recovered ? h('span', { class: 'chip' }, 'Recovered') : null),
     h('p', { class: 'meta' }, what),
-    st === 'uploading' || st === 'waiting' ? h('div', { class: 'bar' }, h('span', { class: `bar-fill w${Math.round((10 * r.sent) / Math.max(1, total))}` })) : null,
+    st === 'uploading' || st === 'waiting' ? h('div', { class: 'bar' }, h('span', { class: `bar-fill w${Math.round((10 * sent) / Math.max(1, total))}` })) : null,
     h(
       'div',
       { class: 'actions' },

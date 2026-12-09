@@ -22,6 +22,12 @@
 //   node tools/sheet.mjs audio-done <inbox_id>          clears its slices once transcribed
 //   node tools/sheet.mjs decisions                      open and newly answered decisions
 //
+// Class videos added in the app (Inbox items tagged breakdown with images, see CLAUDE.md):
+//   node tools/sheet.mjs video <inbox_id> <dir>          contact sheets (sheet-<n>.jpg: numbered tiles with
+//                                                       times) and the stills (still-<i>.jpg, stills.json)
+//   node tools/sheet.mjs frames-add <inbox_id> <dir> picks.json   [{i, topic, caption}]: those stills go
+//                                                       to "App · Frames YYYY-MM" for the app to show
+//
 // Running coach (see COACH.md):
 //   node tools/sheet.mjs coach                          new messages, oldest first
 //   node tools/sheet.mjs coach-context                  profile (incl. his week), plan, recent runs and exchanges,
@@ -33,6 +39,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isBundle, unpackFrames } from '../src/bundle.js';
 
 export function call(action, payload = {}, env = process.env) {
   const url = env.BJJ_API_URL;
@@ -93,6 +100,21 @@ export function assembleImages(rows, coachId, expected) {
 }
 
 const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+// App · Frames rows for the stills picked from a class video ([{ i, topic, caption }]). The caption
+// is Claude's and says only what the still shows. Ids are fixed, so a re-run adds nothing twice.
+export function framesRows(item, stills, picks, readStill) {
+  const date = String(item.session_date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`note ${item.id} has no session date`);
+  const styles = String(item.tags || '').split(',').map((t) => t.trim()).filter((t) => t === 'salsa' || t === 'bachata');
+  return picks.map((p) => {
+    const still = stills.find((x) => Number(x.i) === Number(p.i));
+    if (!still) throw new Error(`no still ${p.i}`);
+    const data = Buffer.from(readStill(still.i)).toString('base64');
+    if (data.length > 40000) throw new Error(`still ${p.i} is too big for one cell`);
+    return { id: `${item.id}-${still.i}`, source_id: String(item.id), session_date: date, style: styles.length === 1 ? styles[0] : '', topic: String(p.topic || '').trim(), t: String(still.t), caption: String(p.caption || '').trim(), mime: 'image/jpeg', data };
+  });
+}
 
 // "3/11/26" -> "2026-11-03"; anything else -> "".
 export function isoFromSheet(shown) {
@@ -221,6 +243,35 @@ function main(argv) {
         writeFileSync(file, p.bytes);
         return { file, bytes: p.bytes.length, mime: p.mime };
       }));
+    }
+    case 'video': {
+      const item = call('get', { tab: 'App · Inbox' }).rows.find((r) => String(r.id) === rest[0]);
+      if (!item) throw new Error(`no note ${rest[0]}`);
+      const parts = assembleImages(call('get', { tab: 'App · Images' }).rows, rest[0], item.images);
+      mkdirSync(rest[1], { recursive: true });
+      const out = { sheets: [], stills: 0 };
+      for (const p of parts) {
+        if (isBundle(p.bytes)) {
+          const stills = unpackFrames(new Uint8Array(p.bytes));
+          for (const x of stills) writeFileSync(`${rest[1]}/still-${x.i}.jpg`, x.bytes);
+          writeFileSync(`${rest[1]}/stills.json`, JSON.stringify(stills.map(({ i, t }) => ({ i, t }))));
+          out.stills = stills.length;
+        } else {
+          const file = `${rest[1]}/sheet-${p.part}.jpg`;
+          writeFileSync(file, p.bytes);
+          out.sheets.push(file);
+        }
+      }
+      return print(out);
+    }
+    case 'frames-add': {
+      const item = call('get', { tab: 'App · Inbox' }).rows.find((r) => String(r.id) === rest[0]);
+      if (!item) throw new Error(`no note ${rest[0]}`);
+      const rows = framesRows(item, JSON.parse(readFileSync(`${rest[1]}/stills.json`, 'utf8')), readJson(rest[2]), (i) => readFileSync(`${rest[1]}/still-${i}.jpg`));
+      const tab = `App · Frames ${String(item.session_date).slice(0, 7)}`;
+      let added = 0;
+      for (let i = 0; i < rows.length; i += 8) added += call('add', { tab, rows: rows.slice(i, i + 8) }).added.length;
+      return print({ tab, added });
     }
     case 'images-done': {
       const rows = call('get', { tab: 'App · Images' }).rows.filter((r) => (String(r.coach_id) === rest[0] || String(r.inbox_id) === rest[0]) && r.status !== 'done');

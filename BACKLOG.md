@@ -5,12 +5,10 @@ His requests (from `App · Feedback`) always go above your own items.
 
 ## Up next
 
-- [x] **Class videos with frames: IN PROGRESS in a laptop session with him (10 Dec).** He asked for the
-      teacher's words and key frames from his class videos, so the videos can leave his phone. Done: his
-      backlog is filed (tips tagged breakdown, stills in `App · Frames YYYY-MM`) and 1.3.0 shows them.
-      Still in progress: reworking Add class videos (sound and frames without playing the video
-      through). Don't start work on class videos, `src/capture.js`, `src/recorder.js`, `src/frames.js` or
-      the Dance screen until this line is replaced. Chores and everything else go on as normal.
+- [x] **Class videos with frames** (laptop session with him, 9-10 Dec). His backlog of class videos is
+      filed (tips tagged breakdown, stills in `App · Frames YYYY-MM`), 1.3.0 shows them on moves and a
+      page per class, and 1.4.0's Add class videos reads the sound and stills in seconds without playing
+      the video, so he can delete it as soon as it says saved. Filing steps are in CLAUDE.md step 5.
 - [x] **Upload class breakdown videos** (he asked, 28 Nov). Reading chosen: a picker on the capture card takes a video, plays it silently and records its sound as a voice note tagged breakdown (shipped 1.2.0). Routine files each move it names as a tip. Several videos can be picked at once (1.2.1). Possible follow-up: skip the real-time wait.
 
 - [x] **One-time check after the rework** (21 Nov). Run `node tools/check-public.mjs f0c1e9f` (the laptop
@@ -73,6 +71,12 @@ His requests (from `App · Feedback`) always go above your own items.
 - [x] **Pull to refresh and a sync indicator** on every screen. Shipped 0.9.0.
 
 ## Later
+- [ ] Smaller class-video uploads: the sound goes up as the phone recorded it (about 1.3 MB a minute).
+      Where Safari has WebCodecs audio, re-encode it to mono Opus first (about a tenth of the size).
+      Needs testing on his phone, so leave it for a laptop session with him.
+- [ ] For the next Code.gs paste (bundle it, never a paste of its own): one agent action that clears many
+      upload slices at once. `audio-done` and `images-done` make one call per slice, and a long class
+      video has hundreds.
 
 - [x] "Before class" screen: his last 3 sessions plus one older topic to review. He said yes (11 Nov).
       Shipped 0.10.0, opens from a button on Home.

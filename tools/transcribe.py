@@ -10,6 +10,9 @@ The model downloads from huggingface.co on first use (allowed in the bjj-access 
 --language defaults to "id": his notes mix Indonesian and English, and Whisper in Indonesian mode
 keeps English BJJ terms, especially when the prompt lists them. Try --language en if a note is
 plainly English.
+
+--timed prints one "[m:ss] text" line per segment, for a class video (a teacher talking over music):
+it also stops Whisper conditioning on its own last line, which is what makes it loop on music.
 """
 import argparse
 import sys
@@ -24,6 +27,7 @@ def main():
     ap.add_argument("--model", default="large-v3-turbo")
     ap.add_argument("--language", default="id")
     ap.add_argument("--prompt", default="")
+    ap.add_argument("--timed", action="store_true")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -35,8 +39,12 @@ def main():
         initial_prompt=args.prompt or None,
         vad_filter=True,
         beam_size=5,
+        condition_on_previous_text=not args.timed,
     )
-    text = " ".join(s.text.strip() for s in segments).strip()
+    if args.timed:
+        text = "\n".join(f"[{int(s.start) // 60}:{int(s.start) % 60:02d}] {s.text.strip()}" for s in segments)
+    else:
+        text = " ".join(s.text.strip() for s in segments).strip()
     t2 = time.time()
     print(text)
     print(

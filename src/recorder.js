@@ -137,37 +137,3 @@ export async function startRecording({ onChunk, stream: given } = {}) {
 // A recording saved with the Test switch on carries this as its text (the phone can only set text,
 // not status). The routine transcribes it, keeps the transcript in agent_note, and never files it.
 export const TEST_MARK = '[test voice note]';
-
-// The sound of a video file he picked (a class breakdown). It plays silently in the page and the
-// audio is recorded as it plays, so it takes as long as the video. `done` resolves true when the
-// video ends, false if it cannot be played.
-export function audioOfFile(file) {
-  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Ctx) throw new Error('unsupported');
-  const url = URL.createObjectURL(file);
-  const video = document.createElement('video');
-  video.src = url;
-  video.playsInline = true;
-  video.preload = 'auto';
-  const ctx = new Ctx();
-  const dest = ctx.createMediaStreamDestination();
-  ctx.createMediaElementSource(video).connect(dest); // not to the speakers: nothing is heard
-  const done = new Promise((resolve) => {
-    video.addEventListener('ended', () => resolve(true));
-    video.addEventListener('error', () => resolve(false));
-  });
-  const stop = () => {
-    try {
-      video.pause();
-      ctx.close();
-    } catch {
-      // already closed
-    }
-    URL.revokeObjectURL(url);
-  };
-  const start = async () => {
-    await ctx.resume();
-    await video.play();
-  };
-  return { stream: dest.stream, done, stop, start, video };
-}

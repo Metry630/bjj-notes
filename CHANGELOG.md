@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (2026-12-10)
+
+- Add class videos is rebuilt: each video is read in seconds without playing it. The app takes the sound straight out of the file and a still every few seconds, keeps both on the phone, and says when you can delete the video from Photos. They send in the background, and the routine files your teacher's words with the best stills.
+- A video is filed under the day it was filmed, even when you add it later.
+- If a video can't be read, the app says which one and to keep it.
+
 ## 1.3.0 (2026-12-10)
 
 - Class videos in Dance: each move shows your teacher's words from class videos apart from your own cues, with a row of stills from the video. Tap a still to see it large with Claude's caption.
