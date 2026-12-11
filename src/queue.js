@@ -32,3 +32,12 @@ export async function flush(queue, send) {
   }
   return { left, sent, error: null };
 }
+
+// A sent entry's rows, kept in the phone's copy of that tab until the next sync brings them back from
+// the sheet. Without this, a set logged at the gym left the outbox when it was sent and vanished from
+// its card until the next sync, minutes later.
+export function withSent(rows, entry) {
+  const have = new Set(rows.map((r) => r?.id));
+  const fresh = (entry.rows || []).filter((r) => r && r.id && !have.has(r.id)).map((r) => ({ status: 'new', created_at: entry.at, ...r }));
+  return fresh.length ? [...rows, ...fresh] : rows;
+}

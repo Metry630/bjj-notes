@@ -107,7 +107,7 @@ test('check-public flags note text and secrets in added lines only', () => {
   assert.equal(shingles('too short').size, 0);
 });
 
-import { enqueue, flush } from '../src/queue.js';
+import { enqueue, flush, withSent } from '../src/queue.js';
 
 test('queue keeps one entry per note id and sends oldest first', async () => {
   const a = { tab: 'T', rows: [{ id: 'a' }] };
@@ -129,6 +129,15 @@ test('queue stops at the first failure and keeps the rest', async () => {
   assert.equal(res.sent, 1);
   assert.deepEqual(res.left.map((e) => e.rows[0].id), ['b', 'c']);
   assert.equal(res.error.message, 'offline');
+});
+
+test('a sent row stays on screen until the next sync brings it back from the sheet', () => {
+  const rows = [{ id: 's1', date: '2026-12-16', exercise: 'Squat' }];
+  const entry = { tab: 'App · Lifting', at: '2026-12-16T11:00:00.000Z', rows: [{ id: 's2', date: '2026-12-16', exercise: 'Squat', weight_kg: 80, reps: 5 }] };
+  const after = withSent(rows, entry);
+  assert.deepEqual(after.map((r) => [r.id, r.status, r.created_at]), [['s1', undefined, undefined], ['s2', 'new', '2026-12-16T11:00:00.000Z']]);
+  assert.equal(withSent(after, entry), after); // already there (a retry, or the sync got it first): unchanged
+  assert.equal(withSent(rows, { rows: [{ id: 's9', created_at: 'own' }], at: 'x' }).at(-1).created_at, 'own'); // its own stamp wins
 });
 
 // ---- v0.3: recordings ----

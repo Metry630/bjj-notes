@@ -5,6 +5,13 @@ His requests (from `App · Feedback`) always go above your own items.
 
 ## Up next
 
+- [x] **Make every tab worth opening** (he asked, 11 Dec: Run is good, but Dance hides his past tips,
+      BJJ has little on it, Lift is not a real tracker). Shipped 1.5.0 from a laptop session. Lift: your
+      lifts (best and last session), recent sessions with numbers, a page per lift; spellings of one lift
+      share `liftKey`. Sent rows now stay on screen until the next sync (sets used to vanish from the
+      card the moment they were sent) and the rest timer runs. BJJ: notebook (`bjj/notes`) and mat time.
+      Dance: last class with stills, earlier classes and moves with a still. Dance reflections get kind
+      technique (CLAUDE.md step 5).
 - [x] **Class videos with frames** (laptop session with him, 9-10 Dec). His backlog of class videos is
       filed (tips tagged breakdown, stills in `App · Frames YYYY-MM`), 1.3.0 shows them on moves and a
       page per class, and 1.4.0's Add class videos reads the sound and stills in seconds without playing

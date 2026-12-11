@@ -2,7 +2,7 @@
 // src/views/; they share one `ctx` (state plus the actions that change it).
 import { store } from './store.js';
 import { makeApi, parseLink } from './api.js';
-import { enqueue, flush } from './queue.js';
+import { enqueue, flush, withSent } from './queue.js';
 import { idb } from './idb.js';
 import * as voice from './voice.js';
 import { h, fill, transition, toast } from './ui.js';
@@ -19,13 +19,13 @@ import { isBjj, sameJson, quietNow } from './util.js';
 import { questionsFor } from './views/shared.js';
 import { today } from './views/today.js';
 import { settings } from './views/settings.js';
-import { bjj, bjjSearch, bjjAsk, bjjBefore, bjjStats } from './views/bjj.js';
+import { bjj, bjjSearch, bjjAsk, bjjBefore, bjjStats, bjjNotes } from './views/bjj.js';
 import { run, runProgress } from './views/run.js';
 import { lift, liftProgress } from './views/lift.js';
 import { dance, danceMove, danceClass, danceSocial, danceSearch } from './views/dance.js';
 import { think, thinkConcept, thinkAsk, thinkSearch } from './views/think.js';
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 const TABS = {
   inbox: 'App · Inbox',
@@ -134,7 +134,14 @@ function flushQueue(say, label) {
       if (label && total > 1) say?.(`${label} (${i}/${total})…`);
       if (needsV5(q) && serverVersion() < 5) throw new Error('old_script');
       if (q.op === 'update') await api.call('update', { tab: q.tab, id: q.id, fields: q.fields });
-      else await api.call('add', { tab: q.tab, rows: q.rows });
+      else {
+        await api.call('add', { tab: q.tab, rows: q.rows });
+        const key = Object.keys(TABS).find((k) => TABS[k] === q.tab);
+        if (key && Array.isArray(state[key])) {
+          state[key] = withSent(state[key], q);
+          store.set(key, state[key]);
+        }
+      }
     });
     state.queue = res.left;
     await saveQueue();
@@ -247,6 +254,7 @@ const VIEWS = {
   'bjj/ask': bjjAsk,
   'bjj/before': bjjBefore,
   'bjj/stats': bjjStats,
+  'bjj/notes': bjjNotes,
   run,
   'run/progress': runProgress,
   lift,

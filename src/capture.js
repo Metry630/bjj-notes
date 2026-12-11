@@ -11,7 +11,7 @@ import { extractAac, fileReader } from './mp4.js';
 import { captureStills } from './videoframes.js';
 import { packFrames } from './bundle.js';
 import { todayISO, draftDate, isoToSheetDate } from './dates.js';
-import { dayLabel } from './training.js';
+import { addDays, dayLabel } from './training.js';
 import { uid, clock, plural, oldest, newest, activityOf, tagList } from './util.js';
 import { captureDefaults } from './week.js';
 
@@ -509,8 +509,12 @@ export function recentCaptures(ctx, activity) {
       )
     );
   };
-  const shown = days.slice(0, 3);
-  const older = days.slice(3, 12);
+  // Open: anything still waiting, and what was filed in the last two days. Older filed notes fold
+  // away: their tips are in the notebook, the class list or the concepts by then.
+  const since = addDays(todayISO(), -2);
+  const fresh = (day) => day >= since || items.some((r) => r.session_date === day && r.status === 'new');
+  const shown = days.filter(fresh).slice(0, 3);
+  const older = days.filter((d) => !shown.includes(d)).slice(0, 12);
   return [
     mineLocal.length ? h('h2', { class: 'sec' }, 'On this phone') : null,
     mineLocal.map((r) => localCard(ctx, r)),
@@ -518,6 +522,6 @@ export function recentCaptures(ctx, activity) {
     queued.map((r) => h('div', { class: 'card' }, h('div', { class: 'meta' }, `${dayLabel(r.session_date)} · on this phone`), h('p', { class: 'clip' }, r.text))),
     shown.length ? h('h2', { class: 'sec' }, 'Recent') : null,
     shown.map(dayCard),
-    older.length ? fold(`recent:${activity}`, `Earlier (${older.length} days)`, older.map(dayCard)) : null,
+    older.length ? fold(`recent:${activity}`, `Sent earlier (${older.length})`, older.map(dayCard)) : null,
   ];
 }

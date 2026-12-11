@@ -312,6 +312,13 @@ dialog.sheet[open] { animation: rise 0.22s ease-out; }
 .before { background: var(--acc-tint); box-shadow: none; }
 .recall { margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--acc) 25%, transparent); }
 .recallhead { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.tip.clip { cursor: pointer; }
+.notecard .dayhead { margin-bottom: 2px; }
+.hero { display: flex; align-items: baseline; gap: 8px; }
+.heronum { font-size: 2.6rem; font-weight: 700; line-height: 1.05; color: var(--acc-ink); }
+.herounit { color: var(--text2); font-weight: 600; }
+.hero + .meta { margin-bottom: 12px; }
+.sec .secmeta { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .reveal[hidden] { display: none; }
 
 /* ---- Run ---- */
@@ -366,6 +373,18 @@ dialog.sheet[open] { animation: rise 0.22s ease-out; }
 .otherlift { display: flex; gap: 6px; grid-template-columns: none; }
 .otherlift input { width: 9em; min-height: 38px; padding: 6px 10px; }
 .pbgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+/* Your lifts: the last session on the left, the best so far on the right. */
+.liftrow .rowright { color: var(--text); }
+.best { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.bestval { font-size: 1.35rem; font-weight: 650; }
+.bestunit { font-size: 0.7rem; font-weight: 500; color: var(--muted); }
+.prstar { color: var(--acc-ink); }
+.liftday { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.liftday:last-child { border-bottom: 0; }
+.liftdate { font-size: 0.82rem; color: var(--muted); margin-bottom: 2px; }
+.liftline { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.liftname { font-weight: 550; flex-shrink: 0; }
+.liftline .num { text-align: right; color: var(--text2); }
 
 /* ---- Dance ---- */
 .lvl { display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-sizing: border-box; }
@@ -424,3 +443,9 @@ body[data-view='dance/social'] { --bg: #0f1013; --card: #1a1b20; --card2: #22242
 .linkbtn.strong { color: var(--text); font-size: 1.05rem; font-weight: 700; }
 .datebtn { border: 0; background: none; padding: 0 2px; color: var(--muted); font: inherit; font-size: 0.82rem; cursor: pointer; }
 .fromvideo { border-left: 3px solid var(--acc); padding-left: 10px; margin-top: 4px; }
+.frames.small { margin: 8px -2px 2px; padding-bottom: 6px; }
+.frames.small .frame { width: 64px; border-radius: 10px; }
+/* A row that starts with a still (a class, a move). */
+.rowthumb { width: 40px; height: 56px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--card2); }
+.rowthumb.none { display: inline-flex; align-items: center; justify-content: center; color: var(--acc-ink); background: var(--acc-tint); }
+.thumbrow { min-height: 72px; }

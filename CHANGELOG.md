@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.0 (2026-12-11)
+
+- Lift is a tracker on any day. Each of your lifts shows its best and its last session, and tapping one opens its bests, a chart and every session. Recent sessions show their numbers, and a star marks a new best that week.
+- One lift typed two ways now counts as one ("Bench Press" and "Bench press", "Pull Up" and "Pull ups"), so last time and the next suggestion use your whole history.
+- Fixed: a logged set disappeared from its card as soon as it was sent, until the next sync. It stays now, and the rest timer counts again.
+- BJJ shows your notes like a notebook: the last three sessions, then every session by month. Mat time shows your total hours, the next round number and hours per month.
+- Dance puts your last class on top with its stills, then every earlier class with a still and the moves that came up. Moves get a still too, and show a level only once you've set one.
+- Notes you sent more than two days ago fold under "Sent earlier", since their tips are in your notes by then.
+
 ## 1.4.0 (2026-12-10)
 
 - Add class videos is rebuilt: each video is read in seconds without playing it. The app takes the sound straight out of the file and a still every few seconds, keeps both on the phone, and says when you can delete the video from Photos. They send in the background, and the routine files your teacher's words with the best stills.

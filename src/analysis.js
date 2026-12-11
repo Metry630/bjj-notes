@@ -123,3 +123,44 @@ export function monthStats(notes, todayIso) {
   }
   return out;
 }
+
+// Hours and sessions for each of the last `n` months up to the month of `todayIso`, oldest first.
+export function monthSeries(notes, todayIso, n = 6) {
+  let y = Number(todayIso.slice(0, 4));
+  let m = Number(todayIso.slice(5, 7));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    out.unshift({ key: `${y}-${String(m).padStart(2, '0')}`, label: MONTHS[m - 1], hours: 0, sessions: 0 });
+    m -= 1;
+    if (!m) [m, y] = [12, y - 1];
+  }
+  for (const r of notes?.rows ?? []) {
+    const slot = out.find((o) => o.key === sheetDateToISO(r.cells[0]).slice(0, 7));
+    if (!slot) continue;
+    slot.hours = Math.round((slot.hours + (parseFloat(r.cells[2]) || 0)) * 100) / 100;
+    slot.sessions += 1;
+  }
+  return out;
+}
+
+// All his mat time: the sheet's own total when it sends one, the sessions, the month of the first
+// row (sheet order: a mistyped year further down can't move it), and the next round number to reach.
+export function matTime(notes) {
+  const rows = notes?.rows ?? [];
+  const sum = rows.reduce((a, r) => a + (parseFloat(r.cells[2]) || 0), 0);
+  const sheet = parseFloat(notes?.total_hours);
+  const hours = Number.isFinite(sheet) && sheet > 0 ? sheet : sum;
+  const step = hours < 100 ? 25 : 50;
+  const next = (Math.floor(hours / step) + 1) * step;
+  return { hours, sessions: rows.length, since: rows.length ? sheetDateToISO(rows[0].cells[0]).slice(0, 7) : '', next, toGo: Math.ceil(next - hours) };
+}
+
+// Every session as written in the sheet, newest first: { row, iso, location, hours, tips }.
+export function notebook(notes) {
+  return (notes?.rows ?? [])
+    .map((r) => ({ row: r.row, iso: sheetDateToISO(r.cells[0]), location: String(r.cells[1] ?? '').trim(), hours: parseFloat(r.cells[2]) || 0, tips: r.cells.slice(3).map(String).filter((t) => t.trim()) }))
+    .filter((s) => s.iso)
+    .sort((a, b) => b.iso.localeCompare(a.iso) || b.row - a.row);
+}
+
+export const monthName = (key) => (/^\d{4}-\d{2}/.test(String(key)) ? `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}` : '');

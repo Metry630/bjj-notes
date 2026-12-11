@@ -6,7 +6,7 @@ import { h, fill, row, header, backBar, sec, iconButton, seg, picker, fold, shee
 import { icon } from '../icons.js';
 import { store } from '../store.js';
 import { captureCard, recentCaptures } from '../capture.js';
-import { tipsFor, topicsFor, groupTopics, lastSession, sessionsOf, socialPicks, legacyDanceTips, levelTarget, LEVELS, STYLES, topicKey, isVideoTip } from '../journal.js';
+import { tipsFor, topicsFor, groupTopics, sessionsOf, socialPicks, legacyDanceTips, levelTarget, LEVELS, STYLES, topicKey, isVideoTip } from '../journal.js';
 import { framesFor, frameSrc } from '../frames.js';
 import { markKey } from '../marks.js';
 import { todayISO } from '../dates.js';
@@ -54,50 +54,83 @@ const strip = (list) =>
 
 const videoNote = () => h('p', { class: 'meta' }, "Your teacher's words from the class video, and stills from it. Tap a still for Claude's caption.");
 
+// A small still at the start of a row (a class, a move), or the activity icon when there is none.
+const thumb = (f) => (f ? h('img', { class: 'rowthumb', src: frameSrc(f), alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'rowthumb none', 'aria-hidden': 'true' }, icon('music', { size: 18 })));
+
+// The latest class on top: its stills, the first tips (his before the teacher's), and a way into the rest.
+function lastClassCard(ctx, last) {
+  const stills = framesFor(ctx.state.frames, { date: last.date });
+  return h('section', { class: 'card tint' },
+    h('div', { class: 'labelrow' }, h('span', { class: 'label' }, 'Last class'), h('span', { class: 'meta' }, `${dayLabel(last.date)}${last.styles.length ? ` · ${last.styles.join(' + ')}` : ''}`)),
+    stills.length ? h('div', { class: 'frames small' }, stills.slice(0, 8).map((f, i) => h('button', { type: 'button', class: 'frame', 'aria-label': `Still: ${f.caption || 'from the class video'}`, onclick: () => viewer(stills, i) }, h('img', { src: frameSrc(f), alt: '', loading: 'lazy', decoding: 'async' })))) : null,
+    last.tips.slice(0, 4).map((x) => h('p', { class: 'tip clip', onclick: (e) => e.currentTarget.classList.toggle('full') }, x.topic ? h('strong', null, `${x.topic}: `) : null, x.text)),
+    h('button', { type: 'button', class: 'linkbtn', onclick: () => ctx.show('dance/class', { param: last.date }) }, last.tips.length > 4 ? `All ${last.tips.length} tips from this class` : 'Open this class'));
+}
+
+// An earlier class: a still, the day and styles, and what came up.
+function classRow(ctx, d) {
+  const stills = framesFor(ctx.state.frames, { date: d.date });
+  const topics = [...new Set(d.tips.map((t) => String(t.topic || '').trim()).filter(Boolean))];
+  return row({
+    lead: thumb(stills[0]),
+    label: `${dayLabel(d.date)}${d.styles.length ? ` · ${d.styles.join(' + ')}` : ''}`,
+    sub: [plural(d.tips.length, 'tip'), topics.slice(0, 3).join(', ')].filter(Boolean).join(' · '),
+    cls: 'thumbrow',
+    onclick: () => ctx.show('dance/class', { param: d.date }),
+  });
+}
+
+// A move: a still if a class video showed it, the tip count and when it last came up. The level shows
+// once he has set one; every move starting as "New" said nothing.
+function moveRow(ctx, g, level) {
+  const stills = framesFor(ctx.state.frames, { topic: g.key });
+  return row({
+    lead: thumb(stills[0]),
+    label: g.name,
+    sub: [g.styles.join(' + '), plural(g.tips.length, 'tip'), g.last ? dayLabel(g.last) : ''].filter(Boolean).join(' · '),
+    right: level !== 'new' ? h('span', { class: `lvlname lvlname-${level}` }, levelDot(level), LEVEL_LABEL[level]) : null,
+    cls: 'thumbrow',
+    onclick: () => ctx.show('dance/move', { param: g.key }),
+  });
+}
+
 export function dance(root, ctx) {
   const sub = h('p', { class: 'headsub' });
   const context = h('div');
+  const past = h('div');
   const moves = h('div');
   const recent = h('div');
   const cap = captureCard(ctx, 'dance');
-  root.append(h('header', { class: 'head' }, h('div', null, h('h1', null, 'Dance'), sub), h('div', { class: 'headacts' }, iconButton('search', 'Search your dance notes', () => ctx.show('dance/search')))), context, cap, moves, recent);
+  root.append(h('header', { class: 'head' }, h('div', null, h('h1', null, 'Dance'), sub), h('div', { class: 'headacts' }, iconButton('search', 'Search your dance notes', () => ctx.show('dance/search')))), context, cap, recent, past, moves);
   return () => {
     cap.syncDefaults();
     const today = todayISO();
     const t = weekTotals(ctx.state, mondayOf(today));
-    sub.textContent = t.danceHours ? `This week ${t.danceHours} h` : 'Salsa and bachata';
+    const days = sessionsOf(tips(ctx)).filter((d) => d.date <= today);
     const all = groups(ctx);
+    const moveCount = all.filter((g) => g.kind === 'move').length;
+    sub.textContent = [t.danceHours ? `This week ${t.danceHours} h` : '', moveCount ? `${plural(moveCount, 'move')} in your notes` : 'Salsa and bachata'].filter(Boolean).join(' · ');
     const socialToday = slotsFor(ctx.week(), [], today).some((s) => s.activity === 'dance' && s.tags.includes('social'));
-    const last = lastSession(tips(ctx), today);
+    const last = days[0] || null;
     fill(context,
       socialToday ? h('button', { type: 'button', class: 'card cta', onclick: () => ctx.show('dance/social') }, icon('music', { size: 22 }), h('span', null, h('strong', null, 'Before the social'), h('span', { class: 'meta' }, 'The moves to have ready tonight'))) : null,
-      last ? h('section', { class: 'card tint' },
-        h('div', { class: 'labelrow' }, h('span', { class: 'label' }, 'Last class'), h('span', { class: 'meta' }, `${dayLabel(last.date)}${last.styles.length ? ` · ${last.styles.join(' + ')}` : ''}`)),
-        last.tips.slice(0, 5).map((x) => h('p', { class: 'tip' }, x.topic ? h('strong', null, `${x.topic}: `) : null, x.text)),
-        h('button', { type: 'button', class: 'linkbtn', onclick: () => ctx.show('dance/class', { param: last.date }) }, `The whole class (${last.tips.length})`)) : null);
+      last ? lastClassCard(ctx, last) : null);
+    const earlier = days.slice(1);
+    fill(past,
+      earlier.length ? [sec('Earlier classes'), h('div', { class: 'list' }, earlier.slice(0, 6).map((d) => classRow(ctx, d)))] : null,
+      earlier.length > 6 ? fold('dance:classes', `Older classes (${earlier.length - 6})`, h('div', { class: 'list' }, earlier.slice(6).map((d) => classRow(ctx, d)))) : null);
     const style = store.get('danceStyle', 'all');
     const lv = levelOf(ctx);
     const shown = all.filter((g) => g.kind === 'move' && (style === 'all' || g.styles.includes(style)));
     const tech = all.filter((g) => g.kind === 'technique');
     fill(moves,
       all.length ? h('div', { class: 'secrow' }, sec('Moves'), seg([['all', 'All'], ...STYLES], style, (v) => { store.set('danceStyle', v); ctx.update(); })) : null,
-      shown.length ? h('div', { class: 'list' }, shown.map((g) => row({ label: g.name, sub: `${g.styles.join(' + ') || 'style not noted'} · ${plural(g.tips.length, 'cue')}${g.last ? ` · ${dayLabel(g.last)}` : ''}`, right: h('span', { class: `lvlname lvlname-${lv(g.key)}` }, levelDot(lv(g.key)), LEVEL_LABEL[lv(g.key)]), onclick: () => ctx.show('dance/move', { param: g.key }) }))) : all.length ? h('p', { class: 'meta' }, 'No moves in this style yet.') : null,
+      shown.length ? h('div', { class: 'list' }, shown.slice(0, 8).map((g) => moveRow(ctx, g, lv(g.key)))) : all.length ? h('p', { class: 'meta' }, 'No moves in this style yet.') : null,
+      shown.length > 8 ? fold('dance:moremoves', `${shown.length - 8} more ${shown.length - 8 === 1 ? 'move' : 'moves'}`, h('div', { class: 'list' }, shown.slice(8).map((g) => moveRow(ctx, g, lv(g.key))))) : null,
       tech.length ? fold('dance:tech', `Technique (${plural(tech.reduce((n, g) => n + g.tips.length, 0), 'tip')})`, h('div', { class: 'list' }, tech.map((g) => row({ label: g.name, sub: plural(g.tips.length, 'tip'), onclick: () => ctx.show('dance/move', { param: g.key }) })))) : null,
-      all.length && !socialToday ? h('div', { class: 'list' }, row({ label: 'Before the social', sub: 'Moves to have ready, big text', onclick: () => ctx.show('dance/social') })) : null,
-      classes(ctx));
+      all.length && !socialToday ? h('div', { class: 'list' }, row({ label: 'Before the social', sub: 'Moves to have ready, big text', onclick: () => ctx.show('dance/social') })) : null);
     fill(recent, recentCaptures(ctx, 'dance'));
   };
-}
-
-// Every class with notes or a class video, newest first.
-function classes(ctx) {
-  const days = sessionsOf(tips(ctx));
-  if (!days.length) return null;
-  const frames = ctx.state.frames || [];
-  return fold('dance:classes', `Classes (${days.length})`, h('div', { class: 'list' }, days.map((d) => {
-    const stills = framesFor(frames, { date: d.date }).length;
-    return row({ label: dayLabel(d.date), sub: [d.styles.join(' + '), plural(d.tips.length, 'tip'), stills ? plural(stills, 'still') : ''].filter(Boolean).join(' · '), onclick: () => ctx.show('dance/class', { param: d.date }) });
-  })));
 }
 
 // One class: its stills, then every tip grouped by move in the order they came up.

@@ -74,11 +74,12 @@ export function picker(options, { multi = false, initial, onchange } = {}) {
 }
 
 // One line in a grouped list that opens something: label, optional detail, badge, chevron.
-export function row({ label, sub, right, badge, onclick, iconName, cls = '' }) {
+export function row({ label, sub, right, badge, onclick, iconName, lead, cls = '' }) {
   return h(
     'button',
     { type: 'button', class: `row ${cls}`.trim(), onclick },
     iconName ? icon(iconName, { size: 20 }) : null,
+    lead || null,
     h('span', { class: 'rowtext' }, h('span', { class: 'rowlabel' }, label), sub ? h('span', { class: 'rowsub' }, sub) : null),
     badge ? h('span', { class: 'badge' }, String(badge)) : null,
     right ? h('span', { class: 'rowright' }, right) : null,

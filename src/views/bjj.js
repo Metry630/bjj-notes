@@ -1,11 +1,14 @@
-// BJJ: the same flow as before on one tab. Record or type after class, Before class on class days,
-// search with topic chips, ask your notes, stats. Notes still go to Sheet1, untouched.
+// BJJ: record or type after class, Before class on class days, your notes as a notebook, your mat
+// time, search with topic chips, ask your notes, stats. Notes still go to Sheet1, untouched.
 import { h, fill, row, header, backBar, sec } from '../ui.js';
 import { icon } from '../icons.js';
 import { store } from '../store.js';
 import { captureCard, recentCaptures } from '../capture.js';
 import { search, toCells, norm, topicCells, topicCounts } from '../search.js';
-import { byGym, funFacts, monthStats } from '../analysis.js';
+import { byGym, funFacts, monthStats, monthSeries, matTime, notebook, monthName } from '../analysis.js';
+import { barChart } from '../charts.js';
+import { dayLabel } from '../training.js';
+import { plural } from '../util.js';
 import { lastSessions, reviewTopic, toTry } from '../beforeclass.js';
 import { topicsFor } from '../journal.js';
 import { todayISO } from '../dates.js';
@@ -14,10 +17,39 @@ import { askView, highlighted, questionsFor } from './shared.js';
 
 const bjjTopics = (ctx) => topicsFor(ctx.state.topics, 'bjj');
 
+const hoursText = (x) => String(x >= 100 ? Math.floor(x) : Math.round(x * 10) / 10);
+
 function monthLine(ctx) {
   if (!ctx.state.notes?.rows?.length) return '';
-  const [now, prev] = monthStats(ctx.state.notes, todayISO());
-  return `${now.label} ${now.hours} h · ${now.sessions} sessions · ${prev.label} ${prev.hours} h`;
+  const [now] = monthStats(ctx.state.notes, todayISO());
+  return `${hoursText(matTime(ctx.state.notes).hours)} h on the mats · ${now.label} ${now.hours} h so far`;
+}
+
+// A tip shows three lines; tap it for the rest.
+const clipTip = (text, extra) => h('p', { class: 'tip clip', onclick: (e) => e.currentTarget.classList.toggle('full') }, extra || null, text);
+
+// One session from the sheet: date, gym, hours and its tips (the first few, then the rest on a tap).
+function sessionCard(s, { first = 3 } = {}) {
+  const rest = h('div', { hidden: true }, s.tips.slice(first).map((t) => clipTip(t)));
+  const more = s.tips.length > first ? h('button', { type: 'button', class: 'linkbtn', onclick: () => { rest.hidden = false; more.remove(); } }, plural(s.tips.length - first, 'more tip')) : null;
+  return h('section', { class: 'card notecard' },
+    h('div', { class: 'dayhead' }, h('strong', null, dayLabel(s.iso)), h('span', { class: 'meta' }, [s.location, s.hours ? `${s.hours} h` : ''].filter(Boolean).map((x) => ` · ${x}`).join(''))),
+    s.tips.length ? s.tips.slice(0, first).map((t) => clipTip(t)) : h('p', { class: 'meta' }, 'No tips written for this one.'),
+    rest,
+    more);
+}
+
+// Total hours, the next round number, and hours per month for the last six months.
+function matCard(ctx) {
+  const notes = ctx.state.notes;
+  if (!notes?.rows?.length) return null;
+  const mt = matTime(notes);
+  const months = monthSeries(notes, todayISO(), 6);
+  return [sec('Mat time'), h('section', { class: 'card' },
+    h('div', { class: 'hero' }, h('span', { class: 'num heronum' }, hoursText(mt.hours)), h('span', { class: 'herounit' }, 'hours on the mats')),
+    h('p', { class: 'meta' }, `${plural(mt.sessions, 'session')} since ${monthName(mt.since)}. ${mt.toGo} h to ${mt.next}.`),
+    h('div', { class: 'label' }, 'Hours per month'),
+    barChart(months.map((m) => ({ label: m.label, value: m.hours, sub: `${monthName(m.key)}, ${plural(m.sessions, 'session')}` })), { unit: 'h', label: 'BJJ hours per month', key: 'bjj-months' }))];
 }
 
 // Recall, not re-reading: the topic first, his notes after he has tried to remember.
@@ -40,10 +72,10 @@ function beforeCard(ctx, { open }) {
   const review = reviewTopic(cells, bjjTopics(ctx), sessions, today);
   const last = sessions[0];
   return h('details', { class: 'card before', open: open ? true : null, ontoggle: (e) => store.set('beforeOpen', { day: today, open: e.target.open }) },
-    h('summary', null, h('span', null, 'Before class'), h('span', { class: 'meta' }, ` · last time ${last.date}`)),
-    tries.length ? [h('div', { class: 'label' }, 'To try'), tries.map((c) => h('p', { class: 'tip' }, c.text))] : null,
-    h('div', { class: 'label' }, `Last time · ${last.date}`),
-    last.tips.slice(0, 4).map((t) => h('p', { class: 'tip' }, t)),
+    h('summary', null, h('span', null, 'Before class'), h('span', { class: 'meta' }, ` · last time ${dayLabel(last.iso)}`)),
+    tries.length ? [h('div', { class: 'label' }, 'To try'), tries.slice(0, 2).map((c) => clipTip(c.text))] : null,
+    h('div', { class: 'label' }, `Last time · ${dayLabel(last.iso)}`),
+    last.tips.slice(0, 3).map((t) => clipTip(t)),
     review ? recallCard(review) : null,
     h('button', { type: 'button', class: 'link', onclick: () => ctx.show('bjj/before') }, 'Last 3 sessions'));
 }
@@ -54,9 +86,11 @@ export function bjj(root, ctx) {
   const searchBtn = h('button', { type: 'button', class: 'searchbar', onclick: () => ctx.show('bjj/search') }, icon('search', { size: 18 }), 'Search your BJJ notes');
   const before = h('div');
   const recent = h('div');
+  const notesEl = h('div');
+  const mat = h('div');
   const rows = h('div', { class: 'list' });
   const cap = captureCard(ctx, 'bjj');
-  root.append(top, searchBtn, before, cap, recent, rows);
+  root.append(top, searchBtn, before, cap, recent, notesEl, mat, rows);
   return () => {
     cap.syncDefaults();
     sub.textContent = monthLine(ctx);
@@ -66,6 +100,9 @@ export function bjj(root, ctx) {
     const open = saved && saved.day === today ? saved.open : classDay && new Date().getHours() < 20;
     fill(before, beforeCard(ctx, { open }));
     fill(recent, recentCaptures(ctx, 'bjj'));
+    const book = notebook(ctx.state.notes);
+    fill(notesEl, book.length ? [sec('Your notes'), book.slice(0, 3).map((x) => sessionCard(x)), h('div', { class: 'list' }, row({ label: 'All your notes', sub: `${plural(book.length, 'session')} · ${plural(book.reduce((n, x) => n + x.tips.length, 0), 'tip')}`, onclick: () => ctx.show('bjj/notes') }))] : null);
+    fill(mat, matCard(ctx));
     const seen = new Set(store.get('seenAnswers', []));
     const fresh = questionsFor(ctx.state.questions, 'bjj').filter((q) => q.status === 'answered' && !seen.has(q.id)).length;
     fill(rows, row({ label: 'Ask your notes', badge: fresh ? `${fresh} new` : '', onclick: () => ctx.show('bjj/ask') }), row({ label: 'Stats and fun facts', onclick: () => ctx.show('bjj/stats') }));
@@ -114,6 +151,35 @@ export function bjjSearch(root, ctx) {
       h('button', { class: 'secondary', type: 'button', onclick: () => { ctx.state.askPrefill = `What did my notes say about ${q}?`; ctx.show('bjj/ask'); } }, `Ask Claude about “${q}”`));
   };
   input.addEventListener('input', draw);
+  return draw;
+}
+
+// Every session, newest first, under month headings with that month's hours. Twenty at a time.
+export function bjjNotes(root, ctx) {
+  const out = h('div');
+  let shown = 20;
+  root.append(backBar('BJJ', () => ctx.show('bjj')), out);
+  const draw = () => {
+    const book = notebook(ctx.state.notes);
+    if (!book.length) return fill(out, header('Your notes'), h('p', { class: 'meta' }, 'No notes loaded yet.'));
+    const hours = new Map();
+    for (const x of book) hours.set(x.iso.slice(0, 7), (hours.get(x.iso.slice(0, 7)) || 0) + x.hours);
+    const parts = [];
+    let month = '';
+    for (const x of book.slice(0, shown)) {
+      const key = x.iso.slice(0, 7);
+      if (key !== month) {
+        month = key;
+        parts.push(sec(monthName(key), h('span', { class: 'secmeta' }, ` · ${Math.round(hours.get(key) * 100) / 100} h`)));
+      }
+      parts.push(sessionCard(x, { first: 4 }));
+    }
+    fill(out,
+      header('Your notes', `${plural(book.length, 'session')} · ${plural(book.reduce((n, x) => n + x.tips.length, 0), 'tip')}`),
+      h('button', { type: 'button', class: 'searchbar', onclick: () => ctx.show('bjj/search') }, icon('search', { size: 18 }), 'Search your BJJ notes'),
+      parts,
+      book.length > shown ? h('button', { type: 'button', class: 'secondary wide', onclick: () => { shown += 20; draw(); } }, `Show ${Math.min(20, book.length - shown)} older`) : null);
+  };
   return draw;
 }
 

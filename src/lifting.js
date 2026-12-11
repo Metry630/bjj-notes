@@ -14,18 +14,39 @@ export const EXERCISES = [
 ];
 export const EFFORTS = [['easy', 'easy'], ['ok', 'ok'], ['hard', 'hard'], ['max', 'max']];
 
+// One lift, however it was typed: "Bench Press" and "Bench press", "Pull Up", "pull-ups" and "Pull ups"
+// share a key, so last time, suggestions and progress follow the lift. The sheet keeps what was typed.
+const KEY_ALIASES = { ohp: 'overhead press' };
+export function liftKey(name) {
+  const words = String(name || '').toLowerCase().replace(/[-_]/g, ' ').replace(/\b(pull|chin|push)ups?\b/g, '$1 up').replace(/\s+/g, ' ').trim().split(' ');
+  const last = words[words.length - 1];
+  if (last.length > 2 && last.endsWith('s') && !last.endsWith('ss')) words[words.length - 1] = last.slice(0, -1);
+  const key = words.join(' ').replace(/(^| )bench$/, '$1bench press'); // "Incline bench" is incline bench press
+  return KEY_ALIASES[key] || key;
+}
+
+const knownLift = (name) => EXERCISES.find((e) => liftKey(e.name) === liftKey(name));
+
+// The name to show: the known spelling, else his with ordinary capitals ("Incline Bench" -> "Incline bench").
+export function liftName(name) {
+  const known = knownLift(name);
+  if (known) return known.name;
+  const words = String(name || '').trim().replace(/\s+/g, ' ').split(' ');
+  return words.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
+}
+
 export function info(name) {
-  const known = EXERCISES.find((e) => e.name.toLowerCase() === String(name).trim().toLowerCase());
-  return known || { name: String(name).trim(), step: 2.5, bodyweight: /\b(pull|chin|dip|push|muscle)/i.test(String(name)) };
+  return knownLift(name) || { name: liftName(name), step: 2.5, bodyweight: /\b(pull|chin|dip|push|muscle)/i.test(String(name)) };
 }
 
 // Every set as its own entry, oldest first: { id, date, exercise, w, r, effort, at }.
 export function setsOf(rows, exercise) {
   const out = [];
+  const key = exercise ? liftKey(exercise) : '';
   for (const row of [...rows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
-    if (!live(row) || !row.date || (exercise && row.exercise !== exercise)) continue;
+    if (!live(row) || !row.date || (key && liftKey(row.exercise) !== key)) continue;
     const n = Math.max(1, Math.round(num(row.sets) || 1));
-    for (let i = 0; i < n; i++) out.push({ id: row.id, date: String(row.date), exercise: row.exercise, w: num(row.weight_kg), r: num(row.reps), effort: row.effort || '', at: String(row.created_at || ''), row });
+    for (let i = 0; i < n; i++) out.push({ id: row.id, date: String(row.date), exercise: row.exercise, key: liftKey(row.exercise), w: num(row.weight_kg), r: num(row.reps), effort: row.effort || '', at: String(row.created_at || ''), row });
   }
   return out;
 }
@@ -56,10 +77,15 @@ export function collapse(sets) {
 
 const kg = (w) => String(Math.round(w * 100) / 100);
 
-// "3 × 3 @ 100, 1 × 1 @ 115" (sets × reps @ kg). Bodyweight: "3 × 8, 1 × 5 @ +10".
+// "3 × 3 @ 100, 1 @ 115" (sets × reps @ kg; a lone set is just reps @ kg). Bodyweight: "3 × 8, 5 @ +10",
+// and a lone set with no added weight is "6 reps".
 export function line(sets, bodyweight = false) {
   return collapse(sets)
-    .map((g) => `${g.n} × ${g.r}${g.w ? ` @ ${bodyweight ? '+' : ''}${kg(g.w)}` : ''}`)
+    .map((g) => {
+      const at = g.w ? ` @ ${bodyweight ? '+' : ''}${kg(g.w)}` : '';
+      if (g.n > 1) return `${g.n} × ${g.r}${at}`;
+      return at ? `${g.r}${at}` : `${g.r} reps`;
+    })
     .join(', ');
 }
 
@@ -140,12 +166,45 @@ export function series(rows, exercise) {
     .filter((p) => p.value > 0);
 }
 
-// Exercises he has logged, most recent first, then the known ones.
+// Exercises he has logged, most recent first, then the known ones: one name per lift.
 export function exerciseNames(rows) {
-  const seen = [];
-  for (const s of setsOf(rows).reverse()) if (!seen.includes(s.exercise)) seen.push(s.exercise);
-  for (const e of EXERCISES) if (!seen.includes(e.name)) seen.push(e.name);
-  return seen;
+  const seen = new Map();
+  for (const s of setsOf(rows).reverse()) if (!seen.has(liftKey(s.exercise))) seen.set(liftKey(s.exercise), liftName(s.exercise));
+  for (const e of EXERCISES) if (!seen.has(liftKey(e.name))) seen.set(liftKey(e.name), e.name);
+  return [...seen.values()];
+}
+
+// The same lift named twice (his week says "Pull Up", an older set "Pull ups") becomes one name.
+export function uniqueLifts(names) {
+  const seen = new Map();
+  for (const n of names) if (String(n || '').trim() && !seen.has(liftKey(n))) seen.set(liftKey(n), liftName(n));
+  return [...seen.values()];
+}
+
+// The lifts he has logged, most recently trained first, each with what the Lift tab shows on any day:
+// the last session, the best so far (heaviest weight, or most reps for a bodyweight lift), how many
+// sessions, and whether a set in the last week was a personal best.
+export function liftOverview(rows, todayIso) {
+  const weekAgo = new Date(Date.parse(`${todayIso}T00:00:00Z`) - 7 * 864e5).toISOString().slice(0, 10);
+  return exerciseNames(rows)
+    .map((name) => ({ name, sets: setsOf(rows, name) }))
+    .filter((x) => x.sets.length)
+    .map(({ name, sets }) => {
+      const ex = info(name);
+      const best = ex.bodyweight
+        ? sets.reduce((m, s) => (!m || s.r > m.r || (s.r === m.r && s.w > m.w) ? s : m), null)
+        : sets.reduce((m, s) => (!m || s.w > m.w || (s.w === m.w && s.r > m.r) ? s : m), null);
+      const fresh = sets.some((s, i) => s.date >= weekAgo && s.date <= todayIso && prFor(s, sets.slice(0, i)).length > 0);
+      const all = sessions(rows, name);
+      return { key: liftKey(name), name, bodyweight: !!ex.bodyweight, last: all[0], count: all.length, best: { w: best.w, r: best.r, date: best.date }, freshPr: fresh };
+    });
+}
+
+// Days lifted and sets logged in the week starting `mondayIso`.
+export function weekLifting(rows, mondayIso) {
+  const end = new Date(Date.parse(`${mondayIso}T00:00:00Z`) + 6 * 864e5).toISOString().slice(0, 10);
+  const sets = setsOf(rows).filter((s) => s.date >= mondayIso && s.date <= end);
+  return { days: new Set(sets.map((s) => s.date)).size, sets: sets.length };
 }
 
 // History by day, newest first; inside a day the order he logged them.

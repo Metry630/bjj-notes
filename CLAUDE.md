@@ -132,7 +132,9 @@ for something you could decide, and never answer a request with a question.
      exact name when it is the same move. When he describes a move without naming it and you are
      confident of the common name, use that name and say so in the item's `agent_note` ("named it
      X from your description"). Technique tips not about one move get the technique as topic:
-     frame, timing, musicality, connection, footwork, styling. `tags` from the item (salsa,
+     frame, timing, musicality, connection, footwork, styling. A reflection on how it's going
+     (how a style feels lately, what still feels hard) is not a move either: a topic in his words
+     with kind `technique`, so it stays out of the Moves list. `tags` from the item (salsa,
      bachata, class, social, practice). Then for each move or technique touched, add or update
      its `App · Topics` row `{id: "dance:<slug>", activity: "dance", topic, kind: "move" |
      "technique", style: "salsa" | "bachata", summary, first_seen}`: `summary` merges his cues for it

@@ -1,7 +1,7 @@
 // Lifting: one row per set, several weights a day, suggestions from how it felt, personal bests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EXERCISES, info, setsOf, sessions, collapse, line, e1rm, mainSet, suggestNext, bests, prFor, series, groupByDate, validEntry, exerciseNames } from '../src/lifting.js';
+import { EXERCISES, info, setsOf, sessions, collapse, line, e1rm, mainSet, suggestNext, bests, prFor, series, groupByDate, validEntry, exerciseNames, liftKey, liftName, uniqueLifts, liftOverview, weekLifting } from '../src/lifting.js';
 import { loadCodeGs } from './fake-gas.mjs';
 
 const at = (d, m) => `${d}T10:${String(m).padStart(2, '0')}:00Z`;
@@ -24,10 +24,11 @@ test('several weights on one day are just several sets', () => {
   const [last, before] = sessions(rows, 'Squat');
   assert.equal(last.date, '2026-11-17');
   assert.deepEqual(last.sets.map((s) => [s.w, s.r]), [[60, 5], [100, 3], [100, 3], [100, 3], [115, 1]]);
-  assert.equal(line(last.sets), '1 × 5 @ 60, 3 × 3 @ 100, 1 × 1 @ 115');
+  assert.equal(line(last.sets), '5 @ 60, 3 × 3 @ 100, 1 @ 115');
   assert.equal(before.sets.length, 3); // a 3-set row counts as three sets
   assert.equal(line(sessions(rows, 'Pull ups')[0].sets, true), '2 × 8');
-  assert.equal(line([{ w: 10, r: 5 }], true), '1 × 5 @ +10');
+  assert.equal(line([{ w: 10, r: 5 }], true), '5 @ +10');
+  assert.equal(line([{ w: 0, r: 6 }], true), '6 reps');
   assert.deepEqual(collapse(last.sets).map((g) => g.n), [1, 3, 1]);
   assert.equal(setsOf(rows, 'Squat').some((s) => s.w === 200), false); // removed
 });
@@ -103,4 +104,53 @@ test('Code.gs: phone can add a lift, bad ones are refused', () => {
   assert.equal(add({ ...ok, date: 'x' }).error, 'bad_date');
   assert.equal(add({ ...ok, reps: 0 }).error, 'bad_reps');
   assert.equal(add({ ...ok, weight_kg: 900 }).error, 'bad_weight');
+});
+
+test('one lift however it was typed: case, singular or plural, hyphens, "bench" alone', () => {
+  for (const [a, b] of [['Bench Press', 'bench press'], ['Pull Up', 'Pull ups'], ['pull-ups', 'Pullups'], ['Chin Up', 'chin ups'], ['Squats', 'Squat'], ['Incline Bench', 'Incline bench press'], ['Bench', 'Bench press']]) {
+    assert.equal(liftKey(a), liftKey(b), `${a} = ${b}`);
+  }
+  assert.notEqual(liftKey('Incline bench'), liftKey('Bench press'));
+  assert.equal(liftName('Pull Up'), 'Pull ups'); // the known spelling
+  assert.equal(liftName('Incline Bench'), 'Incline bench'); // his, with ordinary capitals
+  assert.equal(liftName('RDL'), 'RDL');
+  assert.equal(info('Chin Up').bodyweight, true);
+  assert.deepEqual(uniqueLifts(['Bench Press', 'Pull Up', 'Bench press', 'Pull ups', '']), ['Bench press', 'Pull ups']);
+});
+
+// Sets logged under two spellings of the same lift (his week said "Pull Up", the chips "Pull ups").
+const mixed = [
+  set('b1', '2026-11-16', 1, 'Bench press', 60, 5),
+  set('b2', '2026-11-16', 2, 'Bench press', 60, 5),
+  set('b3', '2026-11-25', 1, 'Bench Press', 60, 4),
+  set('b4', '2026-11-25', 2, 'Bench Press', 65, 1),
+  set('u1', '2026-11-23', 3, 'Pull ups', 0, 9),
+  set('u2', '2026-11-25', 3, 'Pull Up', 0, 6),
+  set('q1', '2026-11-30', 1, 'Squat', 80, 3),
+];
+
+test('history, last time and suggestions follow the lift across spellings', () => {
+  assert.deepEqual(sessions(mixed, 'Bench press').map((s) => s.date), ['2026-11-25', '2026-11-16']);
+  assert.equal(setsOf(mixed, 'pull up').length, 2);
+  assert.equal(suggestNext(mixed, 'Bench Press').date, '2026-11-25');
+  assert.deepEqual(exerciseNames(mixed).slice(0, 3), ['Squat', 'Pull ups', 'Bench press']); // most recently logged first (pull ups came after the bench on 25 Nov), one name each
+});
+
+test('your lifts: the best so far, the last session, and a fresh best marked', () => {
+  const o = liftOverview(mixed, '2026-12-01');
+  assert.deepEqual(o.map((x) => x.name), ['Squat', 'Pull ups', 'Bench press']);
+  const bench = o.find((x) => x.name === 'Bench press');
+  assert.deepEqual([bench.best.w, bench.best.r, bench.count, bench.last.date], [65, 1, 2, '2026-11-25']);
+  assert.equal(bench.freshPr, true); // 65 on 25 Nov beat everything before it, within the week
+  const pull = o.find((x) => x.name === 'Pull ups');
+  assert.deepEqual([pull.bodyweight, pull.best.r], [true, 9]);
+  assert.equal(pull.freshPr, false);
+  assert.equal(o.find((x) => x.name === 'Squat').freshPr, false); // a first session is not a best over anything
+  assert.equal(liftOverview(mixed, '2026-12-12').find((x) => x.name === 'Bench press').freshPr, false); // over a week ago
+});
+
+test('a week of lifting: days and sets', () => {
+  assert.deepEqual(weekLifting(mixed, '2026-11-23'), { days: 2, sets: 4 });
+  assert.deepEqual(weekLifting(mixed, '2026-11-30'), { days: 1, sets: 1 });
+  assert.deepEqual(weekLifting([], '2026-12-07'), { days: 0, sets: 0 });
 });
