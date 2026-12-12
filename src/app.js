@@ -25,7 +25,7 @@ import { lift, liftProgress } from './views/lift.js';
 import { dance, danceMove, danceClass, danceSocial, danceSearch } from './views/dance.js';
 import { think, thinkConcept, thinkAsk, thinkSearch } from './views/think.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 
 const TABS = {
   inbox: 'App · Inbox',
@@ -55,7 +55,7 @@ const ERRORS = {
   too_soon: 'A run started less than 10 minutes ago. Give it a moment.',
   daily_limit: 'That is 8 manual runs today. The next scheduled run will pick things up.',
   fire_failed_429: "Claude's limit for runs this hour is reached. Try again later.",
-  fire_failed_401: 'The Run now token was replaced or is wrong.',
+  fire_failed_401: "The sheet's token for starting Claude stopped working (your phone link is fine). Settings has the fix.",
   fire_failed_400: 'The routine is paused on claude.ai.',
   forbidden: 'The sheet script is older than this app. Paste and deploy the latest Code.gs, then try again.',
   old_script: 'Waiting for the sheet script update (Today has the steps).',
@@ -227,20 +227,26 @@ const NOTE_TEXTS = {
   quiet: (at) => `Saved. It gets filed at ${at} (quiet hours), or tap File now.`,
   started: 'Saved. Filing it now: it shows up in a few minutes.',
   busy: 'Saved. A run is already going. If it misses this one, tap File now in a few minutes.',
-  failed: (e) => `Saved, but filing could not start: ${e}`,
+  failed: (e, at) => `Nothing is lost: the ${at} run picks it up. ${e}`,
 };
 async function fileNow({ auto = false, texts = NOTE_TEXTS, say = toast } = {}) {
   if (auto && quietNow()) return say(texts.quiet(runAt()));
   try {
     await api.call('runNow');
     store.set('runStartedAt', new Date().toISOString());
+    store.del('runFail');
     say(texts.started);
     startPolling();
   } catch (e) {
     if (e.message === 'too_soon') {
       say(texts.busy);
       startPolling();
-    } else say(texts.failed(errorText(e)));
+    } else {
+      // Remembered for Settings, which shows the fix when the sheet's routine token is refused.
+      store.set('runFail', { error: String(e.message), at: new Date().toISOString() });
+      say(texts.failed(errorText(e), runAt()));
+      requestUpdate();
+    }
   }
 }
 

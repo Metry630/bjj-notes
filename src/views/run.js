@@ -16,7 +16,7 @@ const COACH_TEXTS = {
   quiet: (at) => `Sent. The coach replies at ${at} (quiet hours), or tap Reply now.`,
   started: 'Sent. The coach is on it: the reply shows up here in about 5 minutes.',
   busy: 'Sent. A run is already going. If it misses this, tap Reply now in a few minutes.',
-  failed: (e) => `Sent, but the coach could not start: ${e}`,
+  failed: (e, at) => `Sent. The coach answers at ${at} anyway. ${e}`,
 };
 const firstLine = (t) => String(t || '').split(/(?<=[.!?])\s|\n/)[0].slice(0, 90);
 

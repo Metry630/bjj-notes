@@ -21,6 +21,20 @@ const removedLabel = (tab, r) => {
   return r.id;
 };
 
+// When the sheet's token for starting Claude was refused: what still works, and the fix (a computer,
+// two minutes). The token can only be made on claude.ai, so the app can't renew it itself.
+function tokenCard() {
+  const fail = store.get('runFail', null);
+  if (!fail || fail.error !== 'fire_failed_401') return null;
+  return h('div', { class: 'card warn' },
+    h('p', null, h('strong', null, 'Run now can\u2019t start Claude'), ` (since ${shortTime(fail.at)}). Your notes and messages still send, and the 04:05 and 18:05 runs answer them.`),
+    h('p', null, 'To fix it, on a computer:'),
+    h('ol', null,
+      h('li', null, 'Open claude.ai/code/routines, open the bjj-notes routine, and under its API trigger tap Generate token. Copy it (it shows once).'),
+      h('li', null, 'In your sheet: Extensions › Apps Script › Project Settings › Script Properties. Edit RUN_TOKEN, paste, Save.')),
+    h('p', { class: 'meta' }, 'Then tap Run now once to check.'));
+}
+
 export function settings(root, ctx) {
   const runs = h('div');
   const modes = h('div', { class: 'modes' });
@@ -38,6 +52,7 @@ export function settings(root, ctx) {
       sec('Claude'),
       stale ? h('div', { class: 'card warn' }, last ? `No run since ${shortTime(last.started_at)}. Check claude.ai/code/routines (the GitHub connection may have expired).` : `No runs yet. The first one is at ${ctx.runAt()}.`) : null,
       last ? h('div', { class: 'card' }, h('div', { class: 'meta' }, `Last run ${shortTime(last.started_at)}${last.finished_at ? '' : ' (still going or cut off)'}`), h('p', { class: 'pre' }, last.summary || ''), last.shipped ? h('p', { class: 'pre' }, h('strong', null, 'Shipped: '), last.shipped) : null, last.needs_you ? h('div', { class: 'needs' }, h('strong', null, 'Needs you: '), last.needs_you) : null) : null,
+      tokenCard(),
       h('button', { class: 'primary wide', type: 'button', onclick: () => ctx.fileNow({ say: toast }) }, 'Run now'),
       log.length > 1 ? h('details', { class: 'fold' }, h('summary', null, 'Earlier runs'), log.slice(1, 10).map((r) => h('div', { class: 'card' }, h('div', { class: 'meta' }, shortTime(r.started_at)), h('p', { class: 'pre' }, r.summary || '')))) : null);
     fill(modes, MODES.map(([mode, about]) => h('button', {

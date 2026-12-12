@@ -1,6 +1,6 @@
 // Dev harness: the real app against a fake sheet API with synthetic data (this repo is public, so
 // nothing here is his). Open tools/dev/index.html?view=lift through `node tools/dev/serve.mjs`.
-// Query options: view=<screen>, v=<script version>, offline=1, empty=1.
+// Query options: view=<screen>, v=<script version>, offline=1, empty=1, runfail=401 (Run now refused).
 const params = new URLSearchParams(location.search);
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
@@ -184,7 +184,7 @@ function one(c) {
       Object.assign(row, c.fields);
       return { ok: true, id: c.id };
     }
-    case 'runNow': return { ok: true, fired: true };
+    case 'runNow': return params.get('runfail') ? { ok: false, error: `fire_failed_${params.get('runfail')}` } : { ok: true, fired: true };
     default: return { ok: false, error: 'unknown_action' };
   }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.1 (2026-12-12)
+
+- When Run now can't start Claude, the message says your note or question is safe and which run will pick it up. It no longer sounds like the phone link is wrong.
+- If the sheet's token for starting Claude stops working, Settings shows how to make a new one.
+
 ## 1.5.0 (2026-12-11)
 
 - Lift is a tracker on any day. Each of your lifts shows its best and its last session, and tapping one opens its bests, a chart and every session. Recent sessions show their numbers, and a star marks a new best that week.
